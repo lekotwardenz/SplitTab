@@ -264,7 +264,7 @@
     -webkit-backdrop-filter: blur(18px) saturate(145%);
 }
 
-/* Part 1: Section Header & Context (Solid Colors, Larger Hierarchy & Spacing) */
+/* Part 1: Section Header & Context */
 .ledger-header {
     display: flex;
     flex-wrap: wrap;
@@ -358,7 +358,75 @@
     transform: translateY(-1px);
 }
 
-/* Part 2: 4 Flush Left-Aligned KPI Cards with Balanced Bottom Breathing Room */
+/* Members Header Search & Handle Filter Toolbar */
+.members-header {
+    align-items: flex-end;
+    border-bottom: none;
+}
+
+.members-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.members-search-box {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.search-icon {
+    position: absolute;
+    left: 0.85rem;
+    color: var(--text-muted);
+    pointer-events: none;
+}
+
+.members-search-input {
+    height: 40px;
+    width: 260px;
+    max-width: 100%;
+    padding: 0 0.9rem 0 2.35rem;
+    border-radius: 9px;
+    border: 1px solid rgba(147, 139, 215, 0.35);
+    background: rgba(16, 15, 22, 0.68);
+    color: var(--text-white);
+    font-family: var(--font-sans);
+    font-size: 0.85rem;
+    outline: none;
+    transition: border-color 0.18s ease;
+}
+
+.members-search-input::placeholder {
+    color: rgba(255, 255, 255, 0.45);
+}
+
+.members-search-input:focus {
+    border-color: var(--purple-primary);
+}
+
+.members-handle-filter {
+    height: 40px;
+    padding-inline: 0.9rem;
+    border-radius: 9px;
+    border: 1px solid rgba(211, 141, 70, 0.55);
+    background: rgba(16, 15, 22, 0.78);
+    color: var(--text-white);
+    font-family: var(--font-sans);
+    font-size: 0.85rem;
+    font-weight: 500;
+    cursor: pointer;
+    outline: none;
+    transition: border-color 0.18s ease;
+}
+
+.members-handle-filter:focus {
+    border-color: var(--gold-highlight);
+}
+
+/* Part 2: 4 Flush Left-Aligned KPI Cards */
 .kpi-strip {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -397,7 +465,6 @@
     flex-shrink: 0;
 }
 
-/* Solid Text Colors (No Text Gradients) */
 .kpi-value {
     width: 100%;
     padding-block: 0.35rem;
@@ -474,7 +541,198 @@
 }
 
 /* =========================================
-   5. PART 3: TRANSFERS & MEMBER BALANCES
+   5. MEMBERS SECTION PART 2: GRID & #151515 CARDS
+   ========================================= */
+.members-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(245px, 1fr));
+    gap: 1.25rem;
+}
+
+.member-card {
+    position: relative;
+    background-color: #151515;
+    border: 1px solid rgba(147, 139, 215, 0.26);
+    border-radius: 14px;
+    padding: 2rem 1.35rem 1.65rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    min-height: 255px;
+    transition: border-color 0.18s ease, transform 0.18s ease;
+}
+
+.member-card:hover {
+    border-color: rgba(147, 139, 215, 0.55);
+    transform: translateY(-2px);
+}
+
+.member-card-actions {
+    position: absolute;
+    top: 0.85rem;
+    right: 0.85rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.member-card-icon-btn {
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background-color: rgba(255, 255, 255, 0.06);
+    color: var(--text-muted);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+
+.member-card-icon-btn:hover {
+    background-color: #D38D46;
+    border-color: #D38D46;
+    color: #FFFFFF;
+}
+
+.member-card-icon-btn--delete:hover {
+    background-color: #EF4444;
+    border-color: #EF4444;
+    color: #FFFFFF;
+}
+
+/* Circular Profile Avatar with Hover Upload Overlay */
+.member-avatar-circle {
+    position: relative;
+    width: 78px;
+    height: 78px;
+    border-radius: 50%;
+    border: 2px solid rgba(147, 139, 215, 0.45);
+    background: linear-gradient(145deg, rgba(147, 139, 215, 0.22) 0%, rgba(147, 139, 215, 0.08) 100%);
+    color: var(--purple-tint);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    cursor: pointer;
+    margin-bottom: 1rem;
+    transition: border-color 0.18s ease;
+}
+
+.member-avatar-circle:hover {
+    border-color: var(--gold-highlight);
+}
+
+::deep .avatar-file-input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+.member-avatar-default-icon {
+    color: var(--purple-tint);
+    pointer-events: none;
+}
+
+.member-avatar-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.member-avatar-hover-overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(21, 21, 21, 0.78);
+    color: #FFFFFF;
+    font-size: 0.7rem;
+    font-weight: 600;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.15rem;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.18s ease;
+}
+
+.member-avatar-circle:hover .member-avatar-hover-overlay {
+    opacity: 1;
+}
+
+.member-card-name {
+    margin: 0 0 0.65rem;
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: var(--text-white);
+}
+
+.member-card-handles {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    margin-bottom: 0.85rem;
+}
+
+.member-no-handles {
+    font-size: 0.76rem;
+    color: rgba(255, 255, 255, 0.42);
+}
+
+.member-card-joined {
+    margin: 0;
+    font-size: 0.76rem;
+    color: var(--text-muted);
+}
+
+/* Last Card: Add New Member Card */
+.member-card--add {
+    border-style: dashed;
+    border-color: rgba(147, 139, 215, 0.45);
+    cursor: pointer;
+    font-family: var(--font-sans);
+    color: var(--text-white);
+}
+
+.member-card--add:hover {
+    border-color: var(--gold-highlight);
+    background-color: #1A1921;
+}
+
+.member-avatar-circle--add {
+    cursor: pointer;
+    border-color: rgba(211, 141, 70, 0.55);
+    color: var(--gold-highlight);
+}
+
+.member-add-title {
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--text-white);
+    margin-bottom: 0.3rem;
+}
+
+.member-add-sub {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+}
+
+/* =========================================
+   6. PART 3: TRANSFERS & MEMBER BALANCES
    ========================================= */
 .split-panel-card {
     display: grid;
@@ -494,7 +752,6 @@
     background: linear-gradient(180deg, transparent 0%, rgba(147, 139, 215, 0.32) 50%, transparent 100%);
 }
 
-/* Scrollable containers when records exceed viewport height */
 .scrollable-area {
     max-height: 290px;
     overflow-y: auto;
@@ -652,7 +909,6 @@
     border-color: var(--gold-highlight);
 }
 
-/* Member Balances Table */
 .balances-table {
     width: 100%;
     border-collapse: collapse;
@@ -697,7 +953,7 @@
 }
 
 /* =========================================
-   6. PARTS 4 & 5: EXPENSES & SUBSCRIPTIONS
+   7. PARTS 4 & 5: EXPENSES & SUBSCRIPTIONS
    ========================================= */
 .filter-pills {
     display: inline-flex;
@@ -842,7 +1098,6 @@
     gap: 0.45rem;
 }
 
-/* Solid #D38D46 container with white icon for One-Off Expenses & Recurring Subscriptions */
 .icon-action-btn {
     width: 32px;
     height: 32px;
@@ -876,7 +1131,7 @@
 }
 
 /* =========================================
-   7. FOOTER (MATCHES HOME)
+   8. FOOTER (MATCHES HOME)
    ========================================= */
 .footer {
     min-height: 68px;
@@ -897,7 +1152,7 @@
 }
 
 /* =========================================
-   8. EDIT / RECORD MODALS (HOME POPOUT STYLE, NO LEFT BANNER)
+   9. MODALS (EXPENSE, SUBSCRIPTION, MEMBER, DELETE CONFIRM)
    ========================================= */
 .modal-backdrop {
     position: fixed;
@@ -930,6 +1185,10 @@
     overflow-y: auto;
 }
 
+.modal-card--confirm {
+    width: 440px;
+}
+
 .modal-close {
     position: absolute;
     top: 16px;
@@ -960,6 +1219,60 @@
     line-height: 1.2;
 }
 
+.modal-title--danger {
+    color: #EF4444;
+    margin-bottom: 14px;
+}
+
+.confirm-body-text {
+    margin: 0;
+    color: #2B2B2B;
+    font-size: 13px;
+    line-height: 1.55;
+}
+
+.confirm-actions {
+    margin-top: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+}
+
+.modal-cancel-btn {
+    height: 36px;
+    padding-inline: 18px;
+    border-radius: 6px;
+    border: 1px solid #CAC6C6;
+    background: #F5F5F5;
+    color: #151515;
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.modal-cancel-btn:hover {
+    background: #EAEAEA;
+}
+
+.modal-danger-btn {
+    height: 36px;
+    padding-inline: 18px;
+    border-radius: 6px;
+    border: none;
+    background: #EF4444;
+    color: #FFFFFF;
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.modal-danger-btn:hover {
+    filter: brightness(1.08);
+}
+
 .modal-form-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -982,6 +1295,71 @@
     font-weight: 500;
 }
 
+.modal-handles-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 6px;
+}
+
+.modal-handles-header .modal-label {
+    margin: 0;
+}
+
+.btn-add-handle-row {
+    padding: 3px 9px;
+    border-radius: 5px;
+    border: 1px solid #938BD7;
+    background: rgba(147, 139, 215, 0.14);
+    color: #5C54A4;
+    font-family: var(--font-sans);
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.btn-add-handle-row:hover {
+    background: rgba(147, 139, 215, 0.25);
+}
+
+.handle-editor-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.handle-editor-row {
+    display: grid;
+    grid-template-columns: 1fr 1.35fr 28px;
+    gap: 8px;
+    align-items: center;
+}
+
+.btn-remove-handle-row {
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 1px solid #D38D46;
+    background: #FFFFFF;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.btn-remove-handle-row:hover {
+    background: rgba(211, 141, 70, 0.12);
+    box-shadow: 0 0 0 2px rgba(211, 141, 70, 0.22);
+}
+
+.remove-handle-icon {
+    width: 14px;
+    height: 14px;
+    object-fit: contain;
+    display: block;
+}
+
 .modal-input,
 .modal-select {
     height: 32px;
@@ -1000,7 +1378,6 @@
     box-shadow: 0 0 0 2px rgba(210, 142, 74, 0.25);
 }
 
-/* Vertical Members Involved List with Right-Aligned Calculated Share */
 .participant-list {
     display: flex;
     flex-direction: column;
@@ -1097,7 +1474,34 @@
 }
 
 /* =========================================
-   9. RESPONSIVE BREAKPOINTS
+   10. FLOATING CIRCULAR RECEIPT BUTTON
+   ========================================= */
+.fab-receipt-btn {
+    position: fixed;
+    right: 2rem;
+    bottom: 2rem;
+    z-index: 40;
+    width: 56px;
+    height: 56px;
+    padding: 0;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    background-color: #938BD7;
+    color: #FFFFFF;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background-color 0.18s ease, transform 0.18s ease;
+}
+
+.fab-receipt-btn:hover {
+    background-color: #A8A1E4;
+    transform: translateY(-2px);
+}
+
+/* =========================================
+   11. RESPONSIVE BREAKPOINTS
    ========================================= */
 @media (max-width: 1180px) {
     .kpi-strip {
@@ -1163,31 +1567,4 @@
     .modal-card--single {
         padding: 32px 22px 24px;
     }
-}
-
-/* =========================================
-   FLOATING CIRCULAR RECEIPT BUTTON
-   ========================================= */
-.fab-receipt-btn {
-    position: fixed;
-    right: 2rem;
-    bottom: 2rem;
-    z-index: 40;
-    width: 56px;
-    height: 56px;
-    padding: 0;
-    border-radius: 50%;
-    border: 1px solid rgba(255, 255, 255, 0.22);
-    background-color: #938BD7;
-    color: #FFFFFF;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    transition: background-color 0.18s ease, transform 0.18s ease;
-}
-
-.fab-receipt-btn:hover {
-    background-color: #A8A1E4;
-    transform: translateY(-2px);
 }

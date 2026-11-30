@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.JSInterop;
 
@@ -38,6 +39,20 @@ public partial class Ledger
     // Models
     private record PaymentHandle(string Label, string Value);
 
+    private class EditableHandleItem
+    {
+        public string Label { get; set; } = string.Empty;
+        public string Value { get; set; } = string.Empty;
+    }
+
+    private class MemberProfileItem
+    {
+        public Guid Id { get; set; } = Guid.NewGuid();
+        public string Name { get; set; } = string.Empty;
+        public DateOnly DateJoined { get; set; } = DateOnly.FromDateTime(DateTime.Today);
+        public string? AvatarDataUrl { get; set; }
+    }
+
     private class OneOffExpenseItem
     {
         public Guid Id { get; set; } = Guid.NewGuid();
@@ -73,21 +88,38 @@ public partial class Ledger
     private record MemberBalanceRow(string Member, decimal Paid, decimal Share, decimal Net);
 
     // Ledger Data Collections
+    private List<MemberProfileItem> MemberProfiles { get; } = new();
     private List<OneOffExpenseItem> Expenses { get; set; } = new();
     private List<RecurringSubscriptionItem> Subscriptions { get; set; } = new();
     private List<RecordedPayment> RecordedPayments { get; } = new();
     private Dictionary<string, List<PaymentHandle>> MemberHandles { get; } = new(StringComparer.OrdinalIgnoreCase);
 
-    // Filter State
+    // Filter & Search States
     private readonly string[] SplitFilterOptions = { "All", "Equal", "Exact", "%" };
     private string SelectedExpenseFilter { get; set; } = "All";
+    private string MemberSearchQuery { get; set; } = string.Empty;
+    private string SelectedHandleFilter { get; set; } = "All";
 
     // Modal States
     private bool IsEditExpenseModalOpen { get; set; }
     private bool IsEditSubscriptionModalOpen { get; set; }
     private bool IsRecordPaymentModalOpen { get; set; }
-    private bool IsAnyModalOpen => IsEditExpenseModalOpen || IsEditSubscriptionModalOpen || IsRecordPaymentModalOpen;
+    private bool IsMemberFormModalOpen { get; set; }
+    private bool IsDeleteMemberModalOpen { get; set; }
+    private bool IsAnyModalOpen =>
+        IsEditExpenseModalOpen ||
+        IsEditSubscriptionModalOpen ||
+        IsRecordPaymentModalOpen ||
+        IsMemberFormModalOpen ||
+        IsDeleteMemberModalOpen;
     private string ModalError { get; set; } = string.Empty;
+
+    // Member Add/Edit & Delete Modal State
+    private bool IsAddingNewMember { get; set; }
+    private Guid EditingMemberId { get; set; }
+    private string MemberFormName { get; set; } = string.Empty;
+    private List<EditableHandleItem> MemberFormHandles { get; set; } = new();
+    private MemberProfileItem? MemberPendingDeletion { get; set; }
 
     // Edit One-Off Expense Form Fields
     private Guid EditingExpenseId { get; set; }
@@ -124,6 +156,41 @@ public partial class Ledger
         "AUD" => "A$",
         _ => "₱"
     };
+
+    private IEnumerable<string> AvailableHandlePlatforms =>
+        MemberHandles.Values
+            .SelectMany(list => list.Select(h => h.Label))
+            .Where(label => !string.IsNullOrWhiteSpace(label))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(label => label);
+
+    private IEnumerable<MemberProfileItem> FilteredMemberProfiles
+    {
+        get
+        {
+            IEnumerable<MemberProfileItem> query = MemberProfiles;
+
+            if (!string.IsNullOrWhiteSpace(SelectedHandleFilter) &&
+                !string.Equals(SelectedHandleFilter, "All", StringComparison.OrdinalIgnoreCase))
+            {
+                query = query.Where(p =>
+                    GetMemberHandles(p.Name).Any(h =>
+                        string.Equals(h.Label, SelectedHandleFilter, StringComparison.OrdinalIgnoreCase)));
+            }
+
+            if (!string.IsNullOrWhiteSpace(MemberSearchQuery))
+            {
+                var term = MemberSearchQuery.Trim();
+                query = query.Where(p =>
+                    p.Name.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                    GetMemberHandles(p.Name).Any(h =>
+                        h.Label.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                        h.Value.Contains(term, StringComparison.OrdinalIgnoreCase)));
+            }
+
+            return query;
+        }
+    }
 
     private IEnumerable<OneOffExpenseItem> FilteredExpenses =>
         SelectedExpenseFilter == "All"
@@ -184,7 +251,6 @@ public partial class Ledger
                 }
             }
 
-            // Apply recorded settlement transfers (adjusts net balance without changing group spend)
             var settlementNetAdjust = Members.ToDictionary(m => m, _ => 0m, StringComparer.OrdinalIgnoreCase);
             foreach (var payment in RecordedPayments)
             {
@@ -270,7 +336,7 @@ public partial class Ledger
             CurrencyCode = QueryCurrency.ToUpperInvariant();
         }
 
-        if (!string.IsNullOrWhiteSpace(QueryMembers))
+        if (!string.IsNullOrWhiteSpace(QueryMembers) && MemberProfiles.Count == 0)
         {
             var parsed = QueryMembers
                 .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
@@ -283,16 +349,33 @@ public partial class Ledger
             }
         }
 
-        if (Members.Count == 0)
+        if (Members.Count == 0 && MemberProfiles.Count == 0)
         {
             Members = new List<string> { "Alex Rivera", "Sam Santos", "Jamie Cruz", "Taylor Lim" };
         }
 
+        SyncMemberProfiles();
         SeedHandlesForMembers();
 
         if (Expenses.Count == 0 && Subscriptions.Count == 0)
         {
             SeedSampleData();
+        }
+    }
+
+    private void SyncMemberProfiles()
+    {
+        for (int i = 0; i < Members.Count; i++)
+        {
+            var memberName = Members[i];
+            if (!MemberProfiles.Any(p => string.Equals(p.Name, memberName, StringComparison.OrdinalIgnoreCase)))
+            {
+                MemberProfiles.Add(new MemberProfileItem
+                {
+                    Name = memberName,
+                    DateJoined = DateOnly.FromDateTime(DateTime.Today.AddDays(-(Members.Count - i + 2)))
+                });
+            }
         }
     }
 
@@ -425,6 +508,205 @@ public partial class Ledger
     private void MarkTransferPaid(TransferSuggestion transfer)
     {
         RecordedPayments.Add(new RecordedPayment(transfer.FromMember, transfer.ToMember, transfer.Amount));
+    }
+
+    // =========================================
+    // MEMBERS DIRECTORY ACTIONS (AVATAR, ADD, EDIT, DELETE)
+    // =========================================
+    private async Task HandleAvatarUploadAsync(MemberProfileItem profile, InputFileChangeEventArgs e)
+    {
+        var file = e.File;
+        if (file is null) return;
+
+        const long maxFileSize = 2 * 1024 * 1024; // 2 MB limit
+        await using var stream = file.OpenReadStream(maxFileSize);
+        using var ms = new MemoryStream();
+        await stream.CopyToAsync(ms);
+        var base64 = Convert.ToBase64String(ms.ToArray());
+        profile.AvatarDataUrl = $"data:{file.ContentType};base64,{base64}";
+    }
+
+    private void OpenAddMemberModal()
+    {
+        ModalError = string.Empty;
+        IsAddingNewMember = true;
+        EditingMemberId = Guid.Empty;
+        MemberFormName = string.Empty;
+        MemberFormHandles = new List<EditableHandleItem>
+        {
+            new() { Label = "GCash", Value = string.Empty }
+        };
+        IsMemberFormModalOpen = true;
+    }
+
+    private void OpenEditMemberModal(MemberProfileItem profile)
+    {
+        ModalError = string.Empty;
+        IsAddingNewMember = false;
+        EditingMemberId = profile.Id;
+        MemberFormName = profile.Name;
+        MemberFormHandles = GetMemberHandles(profile.Name)
+            .Select(h => new EditableHandleItem { Label = h.Label, Value = h.Value })
+            .ToList();
+
+        if (MemberFormHandles.Count == 0)
+        {
+            MemberFormHandles.Add(new EditableHandleItem { Label = "GCash", Value = string.Empty });
+        }
+
+        IsMemberFormModalOpen = true;
+    }
+
+    private void AddMemberHandleRow()
+    {
+        MemberFormHandles.Add(new EditableHandleItem());
+    }
+
+    private void RemoveMemberHandleRow(int index)
+    {
+        if (index >= 0 && index < MemberFormHandles.Count)
+        {
+            MemberFormHandles.RemoveAt(index);
+        }
+    }
+
+    private void SaveMemberForm()
+    {
+        var trimmedName = MemberFormName.Trim();
+        if (string.IsNullOrWhiteSpace(trimmedName))
+        {
+            ModalError = "Member name is required.";
+            return;
+        }
+
+        var cleanedHandles = MemberFormHandles
+            .Where(h => !string.IsNullOrWhiteSpace(h.Label) && !string.IsNullOrWhiteSpace(h.Value))
+            .Select(h => new PaymentHandle(h.Label.Trim(), h.Value.Trim()))
+            .ToList();
+
+        if (IsAddingNewMember)
+        {
+            if (Members.Any(m => string.Equals(m, trimmedName, StringComparison.OrdinalIgnoreCase)))
+            {
+                ModalError = "A member with that name already exists.";
+                return;
+            }
+
+            Members.Add(trimmedName);
+            MemberProfiles.Add(new MemberProfileItem
+            {
+                Name = trimmedName,
+                DateJoined = DateOnly.FromDateTime(DateTime.Today)
+            });
+            MemberHandles[trimmedName] = cleanedHandles;
+        }
+        else
+        {
+            var profile = MemberProfiles.FirstOrDefault(p => p.Id == EditingMemberId);
+            if (profile is null)
+            {
+                CloseModals();
+                return;
+            }
+
+            var oldName = profile.Name;
+            if (!string.Equals(oldName, trimmedName, StringComparison.OrdinalIgnoreCase) &&
+                Members.Any(m => string.Equals(m, trimmedName, StringComparison.OrdinalIgnoreCase)))
+            {
+                ModalError = "Another member already uses that name.";
+                return;
+            }
+
+            // Rename across Members list, expenses, subscriptions, and handles
+            for (int i = 0; i < Members.Count; i++)
+            {
+                if (string.Equals(Members[i], oldName, StringComparison.OrdinalIgnoreCase))
+                {
+                    Members[i] = trimmedName;
+                }
+            }
+
+            foreach (var exp in Expenses)
+            {
+                if (string.Equals(exp.PaidBy, oldName, StringComparison.OrdinalIgnoreCase))
+                {
+                    exp.PaidBy = trimmedName;
+                }
+
+                for (int i = 0; i < exp.Participants.Count; i++)
+                {
+                    if (string.Equals(exp.Participants[i], oldName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        exp.Participants[i] = trimmedName;
+                    }
+                }
+            }
+
+            foreach (var sub in Subscriptions)
+            {
+                if (string.Equals(sub.PaidBy, oldName, StringComparison.OrdinalIgnoreCase))
+                {
+                    sub.PaidBy = trimmedName;
+                }
+
+                for (int i = 0; i < sub.Participants.Count; i++)
+                {
+                    if (string.Equals(sub.Participants[i], oldName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        sub.Participants[i] = trimmedName;
+                    }
+                }
+            }
+
+            if (!string.Equals(oldName, trimmedName, StringComparison.OrdinalIgnoreCase))
+            {
+                MemberHandles.Remove(oldName);
+            }
+
+            profile.Name = trimmedName;
+            MemberHandles[trimmedName] = cleanedHandles;
+        }
+
+        CloseModals();
+    }
+
+    private void OpenDeleteMemberModal(MemberProfileItem profile)
+    {
+        ModalError = string.Empty;
+        MemberPendingDeletion = profile;
+        IsDeleteMemberModalOpen = true;
+    }
+
+    private void ConfirmDeleteMember()
+    {
+        if (MemberPendingDeletion is null)
+        {
+            CloseModals();
+            return;
+        }
+
+        if (Members.Count <= 2)
+        {
+            ModalError = "A ledger must have at least 2 members.";
+            return;
+        }
+
+        var targetName = MemberPendingDeletion.Name;
+        Members.RemoveAll(m => string.Equals(m, targetName, StringComparison.OrdinalIgnoreCase));
+        MemberProfiles.RemoveAll(p => p.Id == MemberPendingDeletion.Id);
+        MemberHandles.Remove(targetName);
+
+        foreach (var exp in Expenses)
+        {
+            exp.Participants.RemoveAll(p => string.Equals(p, targetName, StringComparison.OrdinalIgnoreCase));
+        }
+
+        foreach (var sub in Subscriptions)
+        {
+            sub.Participants.RemoveAll(p => string.Equals(p, targetName, StringComparison.OrdinalIgnoreCase));
+        }
+
+        CloseModals();
     }
 
     // Record Payment Modal
@@ -618,6 +900,9 @@ public partial class Ledger
         IsEditExpenseModalOpen = false;
         IsEditSubscriptionModalOpen = false;
         IsRecordPaymentModalOpen = false;
+        IsMemberFormModalOpen = false;
+        IsDeleteMemberModalOpen = false;
+        MemberPendingDeletion = null;
         ModalError = string.Empty;
     }
 

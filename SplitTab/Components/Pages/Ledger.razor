@@ -427,18 +427,168 @@
         }
         else if (ActiveSection == "Members")
         {
+            <!-- Part 1: Flush Header with Search Bar & Handle Filter -->
             <div class="top-flush-band">
-                <header class="ledger-header">
+                <header class="ledger-header members-header">
                     <div class="ledger-header-info">
                         <span class="ledger-eyebrow">Active Workspace</span>
                         <h1 class="ledger-header-title">Members</h1>
                         <p class="ledger-header-subtitle">@LedgerTitle</p>
+                        <div class="ledger-meta-row">
+                            <span class="ledger-meta-item">
+                                <span class="ledger-meta-label">Total Members:</span> @Members.Count
+                            </span>
+                            <span class="ledger-meta-sep" aria-hidden="true">|</span>
+                            <span class="ledger-meta-item">
+                                <span class="ledger-meta-label">Showing:</span> @FilteredMemberProfiles.Count()
+                            </span>
+                            <span class="ledger-meta-sep" aria-hidden="true">|</span>
+                            <span class="ledger-meta-item">
+                                <span class="ledger-meta-label">Ledger ID:</span>
+                                <code class="ledger-id-code">@DisplayLedgerId</code>
+                            </span>
+                        </div>
+                    </div>
+
+                    <div class="members-toolbar" role="search" aria-label="Search and filter members">
+                        <div class="members-search-box">
+                            <svg class="search-icon" width="16" height="16" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                                <circle cx="9" cy="9" r="6" stroke="currentColor" stroke-width="1.7" />
+                                <path d="M13.5 13.5L17 17" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+                            </svg>
+                            <input type="text"
+                                   class="members-search-input"
+                                   placeholder="Search members or handles..."
+                                   aria-label="Search members"
+                                   @bind="MemberSearchQuery"
+                                   @bind:event="oninput" />
+                        </div>
+
+                        <div class="members-filter-wrap">
+                            <select class="members-handle-filter"
+                                    aria-label="Filter by payment handle platform"
+                                    @bind="SelectedHandleFilter">
+                                <option value="All">All Handles</option>
+                                @foreach (var platform in AvailableHandlePlatforms)
+                                {
+                                    <option value="@platform">@platform</option>
+                                }
+                            </select>
+                        </div>
                     </div>
                 </header>
             </div>
+
+            <!-- Part 2: Rectangular Glassmorphic Container with Solid #151515 Member Cards Grid -->
             <main class="ledger-body">
-                <section class="ledger-card">
-                    <p class="empty-state">Members section placeholder.</p>
+                <section class="ledger-card" aria-label="Group members directory">
+                    <div class="panel-header panel-header--spread">
+                        <div>
+                            <h2 class="panel-title">Group Directory</h2>
+                            <p class="panel-subtitle">Click a member avatar to upload a photo, or manage payment handles</p>
+                        </div>
+                    </div>
+
+                    <div class="members-grid">
+                        @foreach (var profile in FilteredMemberProfiles)
+                        {
+                            var handles = GetMemberHandles(profile.Name);
+                            <article class="member-card">
+                                <!-- Top-Right Action Icons (Edit & Delete) -->
+                                <div class="member-card-actions">
+                                    <button type="button"
+                                            class="member-card-icon-btn"
+                                            aria-label="Edit @profile.Name"
+                                            title="Edit member"
+                                            @onclick="() => OpenEditMemberModal(profile)">
+                                        <svg width="14" height="14" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                                            <path d="M13.5 3.5L16.5 6.5L6.5 16.5H3.5V13.5L13.5 3.5Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+                                        </svg>
+                                    </button>
+
+                                    <button type="button"
+                                            class="member-card-icon-btn member-card-icon-btn--delete"
+                                            aria-label="Remove @profile.Name"
+                                            title="Remove member"
+                                            @onclick="() => OpenDeleteMemberModal(profile)">
+                                        <svg width="14" height="14" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                                            <path d="M3.5 5.5H16.5M8 5.5V3.5H12V5.5M6 5.5V16.5H14V5.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+                                        </svg>
+                                    </button>
+                                </div>
+
+                                <!-- Circular Avatar with Hover Upload Trigger -->
+                                <label class="member-avatar-circle" title="Click to upload profile photo for @profile.Name">
+                                    <InputFile class="avatar-file-input"
+                                            accept="image/*"
+                                            OnChange="e => HandleAvatarUploadAsync(profile, e)" />
+
+                                    @if (!string.IsNullOrWhiteSpace(profile.AvatarDataUrl))
+                                    {
+                                        <img src="@profile.AvatarDataUrl" alt="@profile.Name profile" class="member-avatar-img" />
+                                    }
+                                    else
+                                    {
+                                        <svg class="member-avatar-default-icon" width="38" height="38" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                            <circle cx="12" cy="8.5" r="4.2" fill="currentColor" opacity="0.9" />
+                                            <path d="M4.5 20.2C4.5 16.5 7.8 14 12 14C16.2 14 19.5 16.5 19.5 20.2" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" />
+                                        </svg>
+                                    }
+
+                                    <span class="member-avatar-hover-overlay" aria-hidden="true">
+                                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+                                            <path d="M4 8.5H7.2L9 6H15L16.8 8.5H20V18.5H4V8.5Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
+                                            <circle cx="12" cy="13.2" r="2.8" stroke="currentColor" stroke-width="1.8" />
+                                        </svg>
+                                        <span>Upload</span>
+                                    </span>
+                                </label>
+
+                                <!-- Centered Name, Handles, and Date Joined -->
+                                <h3 class="member-card-name">@profile.Name</h3>
+
+                                <div class="member-card-handles">
+                                    @if (handles.Count == 0)
+                                    {
+                                        <span class="member-no-handles">No handles added</span>
+                                    }
+                                    else
+                                    {
+                                        @foreach (var handle in handles)
+                                        {
+                                            var copyKey = $"member-card:{profile.Id}:{handle.Label}";
+                                            <button type="button"
+                                                    class="handle-chip"
+                                                    title="Copy @handle.Label handle"
+                                                    @onclick="() => CopyHandleAsync(copyKey, handle.Value)">
+                                                <span class="handle-platform">@handle.Label:</span>
+                                                <span class="handle-val">@handle.Value</span>
+                                                @if (CopiedHandleKey == copyKey)
+                                                {
+                                                    <span class="copied-tag">Copied</span>
+                                                }
+                                            </button>
+                                        }
+                                    }
+                                </div>
+
+                                <p class="member-card-joined">Joined @profile.DateJoined.ToString("MMM dd, yyyy")</p>
+                            </article>
+                        }
+
+                        <!-- Last Card: Add New Member Card -->
+                        <button type="button"
+                                class="member-card member-card--add"
+                                @onclick="OpenAddMemberModal">
+                            <div class="member-avatar-circle member-avatar-circle--add" aria-hidden="true">
+                                <svg width="28" height="28" viewBox="0 0 24 24" fill="none">
+                                    <path d="M12 5V19M5 12H19" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+                                </svg>
+                            </div>
+                            <span class="member-add-title">Add Member</span>
+                            <span class="member-add-sub">Add a participant &amp; payment handles</span>
+                        </button>
+                    </div>
                 </section>
             </main>
         }
@@ -479,7 +629,7 @@
         </svg>
     </button>
 
-    <!-- Modal 1: Edit One-Off Expense (No Left Banner, Locked Scroll) -->
+    <!-- Modal 1: Edit One-Off Expense -->
     @if (IsEditExpenseModalOpen)
     {
         <div class="modal-backdrop" @onclick="CloseModals" @onkeydown="HandleModalKeyDown">
@@ -593,7 +743,7 @@
         </div>
     }
 
-    <!-- Modal 2: Edit Recurring Subscription (No Left Banner, Locked Scroll) -->
+    <!-- Modal 2: Edit Recurring Subscription -->
     @if (IsEditSubscriptionModalOpen)
     {
         <div class="modal-backdrop" @onclick="CloseModals" @onkeydown="HandleModalKeyDown">
@@ -695,7 +845,7 @@
         </div>
     }
 
-    <!-- Modal 3: Record Custom Payment (Partial / Overpayment) -->
+    <!-- Modal 3: Record Custom Payment -->
     @if (IsRecordPaymentModalOpen)
     {
         <div class="modal-backdrop" @onclick="CloseModals" @onkeydown="HandleModalKeyDown">
@@ -753,6 +903,124 @@
                 <div class="modal-footer">
                     <button type="button" class="modal-submit-btn" @onclick="SaveRecordedPayment">
                         Save
+                    </button>
+                </div>
+            </div>
+        </div>
+    }
+
+    <!-- Modal 4: Add or Edit Member (Name & Handles) -->
+    @if (IsMemberFormModalOpen)
+    {
+        <div class="modal-backdrop" @onclick="CloseModals" @onkeydown="HandleModalKeyDown">
+            <div class="modal-card modal-card--single"
+                 role="dialog"
+                 aria-modal="true"
+                 aria-labelledby="memberFormTitle"
+                 @onclick:stopPropagation="true">
+                <button type="button" class="modal-close" aria-label="Close modal" @onclick="CloseModals">
+                    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                        <circle cx="10" cy="10" r="8.6" stroke="#ADACAC" stroke-width="1.8" />
+                        <path d="M7.2 7.2L12.8 12.8M12.8 7.2L7.2 12.8" stroke="#ADACAC" stroke-width="1.8" stroke-linecap="round" />
+                    </svg>
+                </button>
+
+                <h2 id="memberFormTitle" class="modal-title">@(IsAddingNewMember ? "Add Member" : "Edit Member")</h2>
+
+                <div class="modal-form-grid">
+                    <div class="modal-field modal-field--full">
+                        <label for="memberNameInput" class="modal-label">Member Name</label>
+                        <input id="memberNameInput"
+                               type="text"
+                               class="modal-input"
+                               placeholder="e.g. Jordan Lee"
+                               @bind="MemberFormName"
+                               @bind:event="oninput" />
+                    </div>
+
+                    <div class="modal-field modal-field--full">
+                        <div class="modal-handles-header">
+                            <span class="modal-label">Payment Handles</span>
+                            <button type="button" class="btn-add-handle-row" @onclick="AddMemberHandleRow">
+                                + Add Handle
+                            </button>
+                        </div>
+
+                        <div class="handle-editor-list">
+                            @for (int i = 0; i < MemberFormHandles.Count; i++)
+                            {
+                                var index = i;
+                                <div class="handle-editor-row">
+                                    <input type="text"
+                                           class="modal-input"
+                                           placeholder="Platform (e.g. GCash)"
+                                           @bind="MemberFormHandles[index].Label"
+                                           @bind:event="oninput" />
+                                    <input type="text"
+                                           class="modal-input"
+                                           placeholder="Account / Handle"
+                                           @bind="MemberFormHandles[index].Value"
+                                           @bind:event="oninput" />
+                                    <button type="button"
+                                            class="btn-remove-handle-row"
+                                            aria-label="Remove handle"
+                                            @onclick="() => RemoveMemberHandleRow(index)">
+                                        <img src="icons/Union.svg" alt="" class="remove-handle-icon" aria-hidden="true" />
+                                    </button>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                </div>
+
+                @if (!string.IsNullOrWhiteSpace(ModalError))
+                {
+                    <p class="modal-error" role="alert">@ModalError</p>
+                }
+
+                <div class="modal-footer">
+                    <button type="button" class="modal-submit-btn" @onclick="SaveMemberForm">
+                        @(IsAddingNewMember ? "Add Member" : "Save")
+                    </button>
+                </div>
+            </div>
+        </div>
+    }
+
+    <!-- Modal 5: Confirm Member Removal Warning Popout -->
+    @if (IsDeleteMemberModalOpen && MemberPendingDeletion is not null)
+    {
+        <div class="modal-backdrop" @onclick="CloseModals" @onkeydown="HandleModalKeyDown">
+            <div class="modal-card modal-card--single modal-card--confirm"
+                 role="dialog"
+                 aria-modal="true"
+                 aria-labelledby="deleteMemberTitle"
+                 @onclick:stopPropagation="true">
+                <button type="button" class="modal-close" aria-label="Close modal" @onclick="CloseModals">
+                    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                        <circle cx="10" cy="10" r="8.6" stroke="#ADACAC" stroke-width="1.8" />
+                        <path d="M7.2 7.2L12.8 12.8M12.8 7.2L7.2 12.8" stroke="#ADACAC" stroke-width="1.8" stroke-linecap="round" />
+                    </svg>
+                </button>
+
+                <h2 id="deleteMemberTitle" class="modal-title modal-title--danger">Remove Member?</h2>
+
+                <p class="confirm-body-text">
+                    Are you sure you want to remove <strong>@MemberPendingDeletion.Name</strong> from this ledger?
+                    They will be removed from future splits and participant lists.
+                </p>
+
+                @if (!string.IsNullOrWhiteSpace(ModalError))
+                {
+                    <p class="modal-error" role="alert">@ModalError</p>
+                }
+
+                <div class="confirm-actions">
+                    <button type="button" class="modal-cancel-btn" @onclick="CloseModals">
+                        Cancel
+                    </button>
+                    <button type="button" class="modal-danger-btn" @onclick="ConfirmDeleteMember">
+                        Yes, Remove
                     </button>
                 </div>
             </div>
