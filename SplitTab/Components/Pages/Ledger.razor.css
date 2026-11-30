@@ -1,0 +1,1063 @@
+/* =========================================
+   0. FIXED AMBIENT BACKGROUND (MATCHES HOME)
+   ========================================= */
+.ambient-bg {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    overflow: hidden;
+    background-color: #151515;
+}
+
+.ambient-stage {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+}
+
+.ambient-svg-wrap {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 1920px;
+    height: 1080px;
+    transform: translate(-50%, -50%);
+    overflow: hidden;
+}
+
+.ambient-svg {
+    position: absolute;
+    left: -74.5px;
+    top: -647px;
+    width: 2069px;
+    height: 1817px;
+    max-width: none;
+    display: block;
+    opacity: 1;
+    transform-origin: 1034.5px 1187px;
+    animation: splittab-spin-left 12s linear infinite;
+    will-change: transform;
+}
+
+.ambient-noise {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 1920px;
+    height: 1080px;
+    min-width: 100vw;
+    min-height: 100vh;
+    transform: translate(-50%, -50%);
+    object-fit: cover;
+    display: block;
+    z-index: 1;
+    mix-blend-mode: soft-light;
+    opacity: 0.85;
+}
+
+@keyframes splittab-spin-left {
+    from {
+        transform: rotate(0deg);
+    }
+    to {
+        transform: rotate(-360deg);
+    }
+}
+
+/* =========================================
+   1. DESIGN TOKENS & SPLIT SHELL
+   ========================================= */
+.ledger-layout {
+    --bg-main: #151515;
+    --bg-header-band: #3E3D48;
+    --purple-primary: #938BD7;
+    --purple-darkened: #7B72C4;
+    --purple-tint: #DBD7F9;
+    --gold-primary: #D28E4A;
+    --gold-highlight: #D38D46;
+    --gold-grad-start: #CE955B;
+    --gold-grad-end: #D38D46;
+    --text-white: #FFFFFF;
+    --text-muted: #CAC6C6;
+    --danger-accent: #E26D6D;
+    --success-accent: #6EE7B7;
+
+    --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+    --font-brand: 'K2D', var(--font-sans);
+
+    display: flex;
+    min-height: 100vh;
+    background-color: var(--bg-main);
+    color: var(--text-white);
+    font-family: var(--font-sans);
+}
+
+:global(html:has(.modal-backdrop)),
+:global(body:has(.modal-backdrop)) {
+    overflow: hidden !important;
+    overscroll-behavior: none;
+}
+
+.ledger-layout--modal-open {
+    height: 100vh;
+    overflow: hidden;
+}
+
+/* =========================================
+   2. LEFT NAVIGATION SIDEBAR
+   ========================================= */
+.sidebar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    width: 268px;
+    flex-shrink: 0;
+    height: 100vh;
+    background-color: var(--purple-primary);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 1.5rem 1.15rem;
+    box-shadow: 6px 0 28px rgba(0, 0, 0, 0.35);
+}
+
+.sidebar-top {
+    display: flex;
+    flex-direction: column;
+    gap: 2.25rem;
+}
+
+/* Brand Logo & Name matching Home Navbar */
+.brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 1rem;
+    text-decoration: none;
+    padding-inline: 0.45rem;
+}
+
+.brand-logo {
+    width: 46px;
+    height: 27px;
+    object-fit: contain;
+}
+
+.brand-name {
+    font-family: var(--font-brand);
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: var(--text-white);
+    letter-spacing: 0.04em;
+    transition: color 0.2s ease;
+}
+
+.brand:hover .brand-name {
+    color: var(--gold-highlight);
+}
+
+/* Sidebar Navigation Links */
+.sidebar-nav {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.sidebar-nav-item {
+    width: 100%;
+    height: 46px;
+    padding-inline: 0.95rem;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--text-white);
+    font-family: var(--font-sans);
+    font-size: 0.95rem;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+    cursor: pointer;
+    text-align: left;
+    transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+.sidebar-nav-item:hover {
+    background-color: var(--purple-darkened);
+}
+
+.sidebar-nav-item--active {
+    background-color: var(--gold-highlight);
+    color: var(--text-white);
+}
+
+.sidebar-nav-item--active:hover {
+    background-color: var(--gold-highlight);
+}
+
+.nav-icon {
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
+}
+
+/* Bottom "Create new ledger" Button */
+.sidebar-bottom {
+    padding-top: 1rem;
+}
+
+.sidebar-create-btn {
+    width: 100%;
+    height: 46px;
+    border-radius: 10px;
+    background: linear-gradient(132deg, var(--gold-grad-start) 0%, var(--gold-grad-end) 100%);
+    color: var(--text-white);
+    font-family: var(--font-sans);
+    font-size: 0.92rem;
+    font-weight: 600;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.22);
+    transition: transform 0.18s ease, filter 0.18s ease;
+}
+
+.sidebar-create-btn:hover {
+    transform: translateY(-1px);
+    filter: brightness(1.07);
+}
+
+/* =========================================
+   3. RIGHT WORKSPACE & FLUSH HEADER + KPI BAND
+   ========================================= */
+.workspace {
+    position: relative;
+    z-index: 1;
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+/* Flush to left, right, top of right side */
+.top-flush-band {
+    width: 100%;
+    background-color: var(--bg-header-band);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+/* Part 1: Section Header & Context */
+.ledger-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1.25rem;
+    padding: 1.65rem clamp(1.5rem, 3vw, 2.75rem);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.ledger-header-title {
+    margin: 0;
+    color: var(--text-white);
+    font-size: clamp(1.6rem, 2.4vw, 2.15rem);
+    font-weight: 700;
+    line-height: 1.15;
+}
+
+.ledger-header-subtitle {
+    margin: 0.3rem 0 0.75rem;
+    color: var(--purple-tint);
+    font-size: 1rem;
+    font-weight: 500;
+}
+
+.ledger-meta-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem;
+    font-size: 0.85rem;
+    color: var(--text-muted);
+}
+
+.ledger-meta-label {
+    color: rgba(255, 255, 255, 0.65);
+}
+
+.ledger-meta-sep {
+    color: rgba(255, 255, 255, 0.25);
+}
+
+.ledger-id-code {
+    padding: 0.12rem 0.45rem;
+    border-radius: 5px;
+    background: rgba(21, 21, 21, 0.45);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: var(--text-white);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.82rem;
+}
+
+.btn-copy-link {
+    height: 40px;
+    padding-inline: 1.1rem;
+    border-radius: 8px;
+    border: 1px solid var(--gold-highlight);
+    background: rgba(21, 21, 21, 0.35);
+    color: var(--text-white);
+    font-family: var(--font-sans);
+    font-size: 0.875rem;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    cursor: pointer;
+    transition: background-color 0.18s ease, transform 0.18s ease;
+}
+
+.btn-copy-link:hover {
+    background: rgba(211, 141, 70, 0.22);
+    transform: translateY(-1px);
+}
+
+/* Part 2: 4 Flush KPI Cards Separated by Vertical Lines */
+.kpi-strip {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.kpi-card {
+    min-height: 178px;
+    padding: 1.1rem 1.25rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    text-align: center;
+}
+
+.kpi-card + .kpi-card {
+    border-left: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.kpi-icon-wrap {
+    color: var(--purple-tint);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+/* Middle value takes ~70% of the card emphasis */
+.kpi-value {
+    flex: 0 0 70%;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-white);
+    font-size: clamp(1.5rem, 2.3vw, 2.25rem);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.1;
+}
+
+.kpi-label {
+    color: var(--text-muted);
+    font-size: 0.82rem;
+    font-weight: 500;
+    letter-spacing: 0.02em;
+}
+
+/* =========================================
+   4. PADDED LEDGER BODY & SHARED CARD CONTAINERS
+   ========================================= */
+.ledger-body {
+    flex: 1;
+    padding: clamp(1.25rem, 2.5vw, 2.25rem);
+    display: flex;
+    flex-direction: column;
+    gap: 1.75rem;
+}
+
+.ledger-card {
+    background: rgba(26, 26, 32, 0.78);
+    border: 1px solid rgba(147, 139, 215, 0.28);
+    border-radius: 16px;
+    padding: 1.5rem;
+    box-shadow: 0 18px 38px rgba(0, 0, 0, 0.32);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+}
+
+.panel-header {
+    margin-bottom: 1.15rem;
+}
+
+.panel-header--with-action {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.9rem;
+}
+
+.panel-header--spread {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.panel-title {
+    margin: 0;
+    color: var(--purple-primary);
+    font-size: 1.15rem;
+    font-weight: 700;
+}
+
+.panel-subtitle {
+    margin: 0.25rem 0 0;
+    color: var(--text-muted);
+    font-size: 0.84rem;
+    font-weight: 300;
+}
+
+/* =========================================
+   5. PART 3: TRANSFERS & MEMBER BALANCES
+   ========================================= */
+.split-panel-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1.25fr) 1px minmax(0, 1fr);
+    gap: 1.5rem;
+    align-items: stretch;
+}
+
+.split-col {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.split-divider {
+    background-color: rgba(255, 255, 255, 0.14);
+}
+
+.scrollable-area {
+    max-height: 340px;
+    overflow-y: auto;
+    padding-right: 0.35rem;
+}
+
+.scrollable-area::-webkit-scrollbar {
+    width: 6px;
+}
+
+.scrollable-area::-webkit-scrollbar-thumb {
+    background: rgba(147, 139, 215, 0.45);
+    border-radius: 999px;
+}
+
+.btn-record-payment {
+    height: 34px;
+    padding-inline: 0.9rem;
+    border-radius: 8px;
+    border: none;
+    background: linear-gradient(132deg, var(--gold-grad-start) 0%, var(--gold-grad-end) 100%);
+    color: var(--text-white);
+    font-family: var(--font-sans);
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: transform 0.18s ease, filter 0.18s ease;
+}
+
+.btn-record-payment:hover {
+    transform: translateY(-1px);
+    filter: brightness(1.08);
+}
+
+.transfers-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+}
+
+.transfer-box {
+    background: rgba(21, 21, 21, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 12px;
+    padding: 0.95rem 1.1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.transfer-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
+.transfer-route {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.transfer-person {
+    font-weight: 600;
+    font-size: 0.95rem;
+    color: var(--text-white);
+}
+
+.transfer-arrow-icon {
+    color: var(--gold-highlight);
+}
+
+.transfer-amount {
+    font-weight: 700;
+    font-size: 1rem;
+    color: var(--gold-highlight);
+}
+
+.transfer-bottom {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem;
+}
+
+.handles-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+}
+
+.handle-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.28rem 0.55rem;
+    border-radius: 6px;
+    border: 1px solid rgba(147, 139, 215, 0.35);
+    background: rgba(147, 139, 215, 0.12);
+    color: var(--purple-tint);
+    font-family: var(--font-sans);
+    font-size: 0.76rem;
+    cursor: pointer;
+    transition: background-color 0.18s ease, border-color 0.18s ease;
+}
+
+.handle-chip:hover {
+    background: rgba(147, 139, 215, 0.24);
+    border-color: var(--purple-primary);
+}
+
+.handle-platform {
+    font-weight: 600;
+}
+
+.copied-tag {
+    color: var(--success-accent);
+    font-weight: 600;
+    margin-left: 0.2rem;
+}
+
+.btn-mark-paid {
+    height: 30px;
+    padding-inline: 0.8rem;
+    border-radius: 7px;
+    border: 1px solid var(--gold-highlight);
+    background: rgba(211, 141, 70, 0.16);
+    color: var(--text-white);
+    font-family: var(--font-sans);
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.18s ease;
+}
+
+.btn-mark-paid:hover {
+    background: var(--gold-highlight);
+}
+
+/* Member Balances Table */
+.balances-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.875rem;
+}
+
+.balances-table th {
+    position: sticky;
+    top: 0;
+    background: #1F1E26;
+    color: var(--text-muted);
+    font-weight: 600;
+    text-align: left;
+    padding: 0.65rem 0.75rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.balances-table td {
+    padding: 0.72rem 0.75rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    color: var(--text-white);
+}
+
+.cell-member {
+    font-weight: 600;
+}
+
+.net-positive {
+    color: var(--success-accent);
+    font-weight: 600;
+}
+
+.net-negative {
+    color: var(--danger-accent);
+    font-weight: 600;
+}
+
+.net-settled {
+    color: var(--text-muted);
+}
+
+/* =========================================
+   6. PARTS 4 & 5: EXPENSES & SUBSCRIPTIONS
+   ========================================= */
+.filter-pills {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+}
+
+.filter-pill {
+    height: 32px;
+    padding-inline: 0.9rem;
+    border-radius: 8px;
+    border: 1px solid rgba(147, 139, 215, 0.35);
+    background: rgba(21, 21, 21, 0.55);
+    color: var(--text-muted);
+    font-family: var(--font-sans);
+    font-size: 0.8rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.18s ease;
+}
+
+.filter-pill:hover {
+    border-color: var(--purple-primary);
+    color: var(--text-white);
+}
+
+.filter-pill--active {
+    background: var(--gold-highlight);
+    border-color: var(--gold-highlight);
+    color: var(--text-white);
+    font-weight: 600;
+}
+
+.items-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.ledger-item-row {
+    background: rgba(21, 21, 21, 0.68);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 12px;
+    padding: 0.95rem 1.15rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    transition: border-color 0.18s ease, opacity 0.18s ease;
+}
+
+.ledger-item-row:hover {
+    border-color: rgba(147, 139, 215, 0.45);
+}
+
+.ledger-item-row--paused {
+    opacity: 0.7;
+}
+
+.item-main {
+    display: flex;
+    flex-direction: column;
+    gap: 0.32rem;
+    min-width: 0;
+}
+
+.item-title-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.55rem;
+}
+
+.item-title {
+    font-size: 0.98rem;
+    font-weight: 600;
+    color: var(--text-white);
+}
+
+.mode-badge {
+    padding: 0.14rem 0.5rem;
+    border-radius: 6px;
+    background: rgba(147, 139, 215, 0.2);
+    border: 1px solid rgba(147, 139, 215, 0.4);
+    color: var(--purple-tint);
+    font-size: 0.72rem;
+    font-weight: 600;
+}
+
+.status-badge {
+    padding: 0.14rem 0.5rem;
+    border-radius: 6px;
+    font-size: 0.72rem;
+    font-weight: 600;
+}
+
+.status-badge--active {
+    background: rgba(110, 231, 183, 0.14);
+    border: 1px solid rgba(110, 231, 183, 0.35);
+    color: var(--success-accent);
+}
+
+.status-badge--paused {
+    background: rgba(211, 141, 70, 0.16);
+    border: 1px solid rgba(211, 141, 70, 0.4);
+    color: var(--gold-highlight);
+}
+
+.item-meta-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+    color: var(--text-muted);
+    font-size: 0.8rem;
+}
+
+.item-note {
+    margin: 0.15rem 0 0;
+    color: rgba(255, 255, 255, 0.72);
+    font-size: 0.78rem;
+    font-style: italic;
+}
+
+.item-right {
+    display: flex;
+    align-items: center;
+    gap: 1.15rem;
+}
+
+.item-amount {
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: var(--text-white);
+}
+
+.item-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+}
+
+.icon-action-btn {
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--text-white);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+
+.icon-action-btn:hover {
+    background: rgba(147, 139, 215, 0.24);
+    border-color: var(--purple-primary);
+}
+
+.icon-action-btn--danger:hover {
+    background: rgba(226, 109, 109, 0.2);
+    border-color: var(--danger-accent);
+    color: var(--danger-accent);
+}
+
+.empty-state {
+    padding: 1.5rem;
+    text-align: center;
+    color: var(--text-muted);
+    font-size: 0.88rem;
+}
+
+/* =========================================
+   7. FOOTER (MATCHES HOME)
+   ========================================= */
+.footer {
+    min-height: 68px;
+    padding-inline: clamp(1.5rem, 3vw, 2.75rem);
+    display: flex;
+    align-items: center;
+    background: linear-gradient(142deg, rgba(21, 21, 21, 0.50) 0%, rgba(21, 21, 21, 0.20) 100%);
+    box-shadow: 0 20px 40px rgba(0, 0, 0, 0.10);
+    border-top: 1px solid rgba(21, 21, 21, 0.60);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+}
+
+.copyright {
+    margin: 0;
+    color: rgba(255, 255, 255, 0.50);
+    font-size: clamp(0.875rem, 1.1vw, 1.125rem);
+    font-weight: 300;
+}
+
+/* =========================================
+   8. EDIT / RECORD MODALS (HOME POPOUT STYLE, NO LEFT BANNER)
+   ========================================= */
+.modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    background: rgba(0, 0, 0, 0.72);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1.25rem;
+    pointer-events: auto;
+    touch-action: none;
+}
+
+.modal-card--single {
+    position: relative;
+    width: 520px;
+    max-width: 100%;
+    max-height: calc(100vh - 2.5rem);
+    background: #FFFFFF;
+    color: #000000;
+    border-radius: 20px;
+    border: 1px solid #000000;
+    box-shadow: 0 28px 70px rgba(0, 0, 0, 0.65);
+    padding: 40px 42px 32px;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+}
+
+.modal-close {
+    position: absolute;
+    top: 16px;
+    right: 18px;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    background: transparent;
+    border: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: transform 0.2s ease, opacity 0.2s ease;
+}
+
+.modal-close:hover {
+    transform: scale(1.1);
+    opacity: 0.8;
+}
+
+.modal-title {
+    margin: 0 0 24px;
+    color: #938BD7;
+    font-family: var(--font-sans);
+    font-size: 24px;
+    font-weight: 700;
+    line-height: 1.2;
+}
+
+.modal-form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+}
+
+.modal-field {
+    display: flex;
+    flex-direction: column;
+}
+
+.modal-field--full {
+    grid-column: 1 / -1;
+}
+
+.modal-label {
+    margin: 0 0 6px;
+    color: #000000;
+    font-size: 12px;
+    font-weight: 500;
+}
+
+.modal-input,
+.modal-select {
+    height: 32px;
+    width: 100%;
+    padding-inline: 10px;
+    background: #FFFFFF;
+    border: 1px solid #D28E4A;
+    color: #000000;
+    font-family: var(--font-sans);
+    font-size: 12px;
+    outline: none;
+}
+
+.modal-input:focus,
+.modal-select:focus {
+    box-shadow: 0 0 0 2px rgba(210, 142, 74, 0.25);
+}
+
+.participant-checks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 2px;
+}
+
+.participant-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border: 1px solid #D28E4A;
+    border-radius: 6px;
+    font-size: 11px;
+    color: #414141;
+    cursor: pointer;
+    user-select: none;
+}
+
+.participant-chip--checked {
+    background: rgba(211, 141, 70, 0.15);
+    color: #000000;
+    font-weight: 600;
+}
+
+.modal-error {
+    margin: 12px 0 0;
+    color: var(--danger-accent);
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.modal-footer {
+    margin-top: 26px;
+    display: flex;
+    justify-content: center;
+}
+
+.modal-submit-btn {
+    width: 240px;
+    height: 36px;
+    background: linear-gradient(132deg, #CE955B 0%, #D38D46 100%);
+    border: none;
+    color: #FFFFFF;
+    font-family: var(--font-sans);
+    font-size: 14px;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: transform 0.2s ease, filter 0.2s ease;
+}
+
+.modal-submit-btn:hover {
+    transform: translateY(-1px);
+    filter: brightness(1.08);
+}
+
+/* =========================================
+   9. RESPONSIVE BREAKPOINTS
+   ========================================= */
+@media (max-width: 1180px) {
+    .kpi-strip {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .kpi-card:nth-child(3) {
+        border-left: none;
+    }
+
+    .kpi-card:nth-child(n+3) {
+        border-top: 1px solid rgba(255, 255, 255, 0.16);
+    }
+
+    .split-panel-card {
+        grid-template-columns: 1fr;
+    }
+
+    .split-divider {
+        height: 1px;
+        width: 100%;
+    }
+}
+
+@media (max-width: 840px) {
+    .ledger-layout {
+        flex-direction: column;
+    }
+
+    .sidebar {
+        position: static;
+        width: 100%;
+        height: auto;
+        gap: 1.25rem;
+    }
+
+    .sidebar-nav {
+        flex-direction: row;
+        flex-wrap: wrap;
+    }
+
+    .sidebar-nav-item {
+        width: auto;
+        flex: 1;
+        justify-content: center;
+    }
+}
+
+@media (max-width: 560px) {
+    .kpi-strip {
+        grid-template-columns: 1fr;
+    }
+
+    .kpi-card + .kpi-card {
+        border-left: none;
+        border-top: 1px solid rgba(255, 255, 255, 0.16);
+    }
+
+    .modal-form-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .modal-card--single {
+        padding: 32px 22px 24px;
+    }
+}

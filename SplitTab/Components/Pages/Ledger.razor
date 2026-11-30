@@ -1,0 +1,717 @@
+@page "/ledger/{LedgerId}"
+@rendermode InteractiveServer
+
+<PageTitle>@LedgerTitle - SplitTab</PageTitle>
+
+<div class="ledger-layout @(IsAnyModalOpen ? "ledger-layout--modal-open" : string.Empty)">
+    <!-- Fixed Ambient Texture & Rotating SVG Background -->
+    <div class="ambient-bg" aria-hidden="true">
+        <div class="ambient-stage">
+            <div class="ambient-svg-wrap">
+                <img src="icons/Group%201.svg" alt="" class="ambient-svg" />
+            </div>
+            <img src="images/Noise%20%26%20Texture.png" alt="" class="ambient-noise" />
+        </div>
+    </div>
+
+    <!-- Left Full-Height Navigation Sidebar -->
+    <aside class="sidebar">
+        <div class="sidebar-top">
+            <a href="/" class="brand">
+                <img src="icons/logo.svg" alt="SplitTab Logo" class="brand-logo" />
+                <span class="brand-name">SPLITTAB</span>
+            </a>
+
+            <nav class="sidebar-nav" aria-label="Ledger sections">
+                <button type="button"
+                        class="sidebar-nav-item @(ActiveSection == "Ledger" ? "sidebar-nav-item--active" : string.Empty)"
+                        @onclick='() => SetSection("Ledger")'>
+                    <svg class="nav-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                        <rect x="3" y="2.5" width="14" height="15" rx="2" stroke="currentColor" stroke-width="1.7" />
+                        <path d="M6.5 7H13.5M6.5 10.5H13.5M6.5 14H10.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+                    </svg>
+                    <span>Ledger</span>
+                </button>
+
+                <button type="button"
+                        class="sidebar-nav-item @(ActiveSection == "Members" ? "sidebar-nav-item--active" : string.Empty)"
+                        @onclick='() => SetSection("Members")'>
+                    <svg class="nav-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                        <circle cx="7.5" cy="7" r="3" stroke="currentColor" stroke-width="1.7" />
+                        <path d="M2.5 16.5C2.5 13.8 4.7 12 7.5 12C10.3 12 12.5 13.8 12.5 16.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+                        <circle cx="13.8" cy="7.5" r="2.3" stroke="currentColor" stroke-width="1.6" />
+                        <path d="M13.5 12.2C15.6 12.4 17.5 13.9 17.5 16.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+                    </svg>
+                    <span>Members</span>
+                </button>
+
+                <button type="button"
+                        class="sidebar-nav-item @(ActiveSection == "History" ? "sidebar-nav-item--active" : string.Empty)"
+                        @onclick='() => SetSection("History")'>
+                    <svg class="nav-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                        <circle cx="10" cy="10" r="7.2" stroke="currentColor" stroke-width="1.7" />
+                        <path d="M10 6V10.2L13 12" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                    <span>History</span>
+                </button>
+            </nav>
+        </div>
+
+        <div class="sidebar-bottom">
+            <a href="/" class="sidebar-create-btn">
+                <span>Create new ledger</span>
+            </a>
+        </div>
+    </aside>
+
+    <!-- Right Workspace Area -->
+    <div class="workspace">
+        @if (ActiveSection == "Ledger")
+        {
+            <!-- Top Flush Header + Metrics Strip -->
+            <div class="top-flush-band">
+                <!-- Part 1: Section Header & Ledger Metadata -->
+                <header class="ledger-header">
+                    <div class="ledger-header-info">
+                        <h1 class="ledger-header-title">Ledger</h1>
+                        <p class="ledger-header-subtitle">@LedgerTitle</p>
+                        <div class="ledger-meta-row">
+                            <span class="ledger-meta-item">
+                                <span class="ledger-meta-label">Members:</span> @Members.Count
+                            </span>
+                            <span class="ledger-meta-sep" aria-hidden="true">|</span>
+                            <span class="ledger-meta-item">
+                                <span class="ledger-meta-label">Ledger ID:</span>
+                                <code class="ledger-id-code">@DisplayLedgerId</code>
+                            </span>
+                            <span class="ledger-meta-sep" aria-hidden="true">|</span>
+                            <span class="ledger-meta-item">
+                                <span class="ledger-meta-label">Currency:</span> @CurrencyCode (@CurrencySymbol)
+                            </span>
+                        </div>
+                    </div>
+
+                    <div class="ledger-header-actions">
+                        <button type="button" class="btn-copy-link" @onclick="CopyLedgerLink">
+                            <svg width="16" height="16" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                                <rect x="7" y="7" width="10" height="10" rx="2" stroke="currentColor" stroke-width="1.7" />
+                                <path d="M13 7V5C13 3.89543 12.1046 3 11 3H5C3.89543 3 3 3.89543 3 5V11C3 12.1046 3.89543 13 5 13H7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+                            </svg>
+                            <span>@(LinkCopied ? "Copied link" : "Copy ledger link")</span>
+                        </button>
+                    </div>
+                </header>
+
+                <!-- Part 2: 4 Flush KPI Summary Cards Separated by Lines -->
+                <section class="kpi-strip" aria-label="Ledger summary metrics">
+                    <div class="kpi-card">
+                        <div class="kpi-icon-wrap" aria-hidden="true">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+                                <rect x="3" y="5" width="18" height="14" rx="2.5" stroke="currentColor" stroke-width="1.8" />
+                                <path d="M3 9.5H21" stroke="currentColor" stroke-width="1.8" />
+                                <circle cx="16.5" cy="14" r="1.3" fill="currentColor" />
+                            </svg>
+                        </div>
+                        <div class="kpi-value">@FormatAmount(TotalGroupSpend)</div>
+                        <div class="kpi-label">Total Group Spend</div>
+                    </div>
+
+                    <div class="kpi-card">
+                        <div class="kpi-icon-wrap" aria-hidden="true">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+                                <path d="M6 3.5H18V20.5L15 18.7L12 20.5L9 18.7L6 20.5V3.5Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
+                                <path d="M9 8.5H15M9 12.5H13" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+                            </svg>
+                        </div>
+                        <div class="kpi-value">@FormatAmount(TotalOneOffBills)</div>
+                        <div class="kpi-label">One-Off Bills</div>
+                    </div>
+
+                    <div class="kpi-card">
+                        <div class="kpi-icon-wrap" aria-hidden="true">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+                                <path d="M4 12C4 7.58172 7.58172 4 12 4C15.05 4 17.701 5.706 19.048 8.215M20 4.5V8.5H16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+                                <path d="M20 12C20 16.4183 16.4183 20 12 20C8.95 20 6.299 18.294 4.952 15.785M4 19.5V15.5H8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+                            </svg>
+                        </div>
+                        <div class="kpi-value">@FormatAmount(TotalAccruedSubscriptions)</div>
+                        <div class="kpi-label">Accrued Subscriptions</div>
+                    </div>
+
+                    <div class="kpi-card">
+                        <div class="kpi-icon-wrap" aria-hidden="true">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+                                <path d="M5 8H19M19 8L15.5 4.5M19 8L15.5 11.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+                                <path d="M19 16H5M5 16L8.5 12.5M5 16L8.5 19.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+                            </svg>
+                        </div>
+                        <div class="kpi-value">@RemainingTransfersCount</div>
+                        <div class="kpi-label">Remaining Transfers</div>
+                    </div>
+                </section>
+            </div>
+
+            <!-- Main Padded Content Area (Parts 3, 4, 5) -->
+            <main class="ledger-body">
+                <!-- Part 3: Who Pays Whom & Settlements (Left) + Member Balances (Right) -->
+                <section class="ledger-card split-panel-card" aria-label="Settlements and member balances">
+                    <!-- Left Column: Who Pays Whom & Settlements -->
+                    <div class="split-col">
+                        <div class="panel-header panel-header--with-action">
+                            <button type="button" class="btn-record-payment" @onclick="OpenRecordPaymentModal">
+                                + Record Payment
+                            </button>
+                            <h2 class="panel-title">Who Pays Whom &amp; Settlements</h2>
+                        </div>
+
+                        <div class="scrollable-area transfers-list">
+                            @if (SuggestedTransfers.Count == 0)
+                            {
+                                <div class="empty-state">All balances are settled.</div>
+                            }
+                            else
+                            {
+                                @foreach (var transfer in SuggestedTransfers)
+                                {
+                                    <div class="transfer-box">
+                                        <div class="transfer-top">
+                                            <div class="transfer-route">
+                                                <span class="transfer-person">@transfer.FromMember</span>
+                                                <svg class="transfer-arrow-icon" width="16" height="16" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                                                    <path d="M4 10H16M16 10L11.5 5.5M16 10L11.5 14.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+                                                </svg>
+                                                <span class="transfer-person">@transfer.ToMember</span>
+                                            </div>
+                                            <span class="transfer-amount">@FormatAmount(transfer.Amount)</span>
+                                        </div>
+
+                                        <div class="transfer-bottom">
+                                            <div class="handles-group">
+                                                @foreach (var handle in GetMemberHandles(transfer.ToMember))
+                                                {
+                                                    var handleKey = $"{transfer.Id}:{handle.Label}";
+                                                    <button type="button"
+                                                            class="handle-chip"
+                                                            title="Copy @handle.Label handle"
+                                                            @onclick="() => CopyHandleAsync(handleKey, handle.Value)">
+                                                        <span class="handle-platform">@handle.Label:</span>
+                                                        <span class="handle-val">@handle.Value</span>
+                                                        <svg width="12" height="12" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                                                            <rect x="7" y="7" width="10" height="10" rx="2" stroke="currentColor" stroke-width="1.7" />
+                                                            <path d="M13 7V5C13 3.89543 12.1046 3 11 3H5C3.89543 3 3 3.89543 3 5V11C3 12.1046 3.89543 13 5 13H7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+                                                        </svg>
+                                                        @if (CopiedHandleKey == handleKey)
+                                                        {
+                                                            <span class="copied-tag">Copied</span>
+                                                        }
+                                                    </button>
+                                                }
+                                            </div>
+
+                                            <button type="button"
+                                                    class="btn-mark-paid"
+                                                    @onclick="() => MarkTransferPaid(transfer)">
+                                                Mark Exact Paid
+                                            </button>
+                                        </div>
+                                    </div>
+                                }
+                            }
+                        </div>
+                    </div>
+
+                    <div class="split-divider" aria-hidden="true"></div>
+
+                    <!-- Right Column: Member Balances Table -->
+                    <div class="split-col">
+                        <div class="panel-header">
+                            <h2 class="panel-title">Member Balances</h2>
+                        </div>
+
+                        <div class="scrollable-area table-wrap">
+                            <table class="balances-table">
+                                <thead>
+                                    <tr>
+                                        <th>Member</th>
+                                        <th>Paid</th>
+                                        <th>Share</th>
+                                        <th>Net</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var row in ComputedMemberBalances)
+                                    {
+                                        <tr>
+                                            <td class="cell-member">@row.Member</td>
+                                            <td>@FormatAmount(row.Paid)</td>
+                                            <td>@FormatAmount(row.Share)</td>
+                                            <td class="@GetNetClass(row.Net)">@FormatSignedAmount(row.Net)</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Part 4: One-Off Expenses -->
+                <section class="ledger-card" aria-label="One-off expenses">
+                    <div class="panel-header panel-header--spread">
+                        <div>
+                            <h2 class="panel-title">One-Off Expenses</h2>
+                            <p class="panel-subtitle">Individual receipts and shared bills</p>
+                        </div>
+
+                        <div class="filter-pills" role="group" aria-label="Filter expenses by split mode">
+                            @foreach (var mode in SplitFilterOptions)
+                            {
+                                <button type="button"
+                                        class="filter-pill @(SelectedExpenseFilter == mode ? "filter-pill--active" : string.Empty)"
+                                        @onclick="() => SelectedExpenseFilter = mode">
+                                    @mode
+                                </button>
+                            }
+                        </div>
+                    </div>
+
+                    <div class="items-list">
+                        @if (!FilteredExpenses.Any())
+                        {
+                            <div class="empty-state">No one-off expenses match this filter.</div>
+                        }
+                        else
+                        {
+                            @foreach (var expense in FilteredExpenses)
+                            {
+                                <div class="ledger-item-row">
+                                    <div class="item-main">
+                                        <div class="item-title-line">
+                                            <span class="item-title">@expense.Description</span>
+                                            <span class="mode-badge">@expense.SplitMode</span>
+                                        </div>
+                                        <div class="item-meta-line">
+                                            <span>Paid by <strong>@expense.PaidBy</strong></span>
+                                            <span aria-hidden="true">&bull;</span>
+                                            <span>@expense.Date.ToString("MMM dd, yyyy")</span>
+                                            <span aria-hidden="true">&bull;</span>
+                                            <span>Participants: @string.Join(", ", expense.Participants)</span>
+                                        </div>
+                                        @if (!string.IsNullOrWhiteSpace(expense.Note))
+                                        {
+                                            <p class="item-note">Note: @expense.Note</p>
+                                        }
+                                    </div>
+
+                                    <div class="item-right">
+                                        <span class="item-amount">@FormatAmount(expense.TotalPaid)</span>
+
+                                        <div class="item-actions">
+                                            <button type="button"
+                                                    class="icon-action-btn"
+                                                    aria-label="Edit @expense.Description"
+                                                    title="Edit"
+                                                    @onclick="() => OpenEditExpenseModal(expense)">
+                                                <svg width="15" height="15" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                                                    <path d="M13.5 3.5L16.5 6.5L6.5 16.5H3.5V13.5L13.5 3.5Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+                                                </svg>
+                                            </button>
+
+                                            <button type="button"
+                                                    class="icon-action-btn icon-action-btn--danger"
+                                                    aria-label="Remove @expense.Description"
+                                                    title="Remove"
+                                                    @onclick="() => RemoveExpense(expense.Id)">
+                                                <svg width="15" height="15" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                                                    <path d="M3.5 5.5H16.5M8 5.5V3.5H12V5.5M6 5.5V16.5H14V5.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+                                                </svg>
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            }
+                        }
+                    </div>
+                </section>
+
+                <!-- Part 5: Recurring Subscriptions -->
+                <section class="ledger-card" aria-label="Recurring subscriptions">
+                    <div class="panel-header">
+                        <h2 class="panel-title">Recurring Subscriptions</h2>
+                        <p class="panel-subtitle">Automated billing cycles shared across the group</p>
+                    </div>
+
+                    <div class="items-list">
+                        @if (Subscriptions.Count == 0)
+                        {
+                            <div class="empty-state">No recurring subscriptions added yet.</div>
+                        }
+                        else
+                        {
+                            @foreach (var sub in Subscriptions)
+                            {
+                                <div class="ledger-item-row @(sub.IsPaused ? "ledger-item-row--paused" : string.Empty)">
+                                    <div class="item-main">
+                                        <div class="item-title-line">
+                                            <span class="item-title">@sub.ServiceName</span>
+                                            <span class="mode-badge">@sub.BillingCadence</span>
+                                            @if (sub.IsPaused)
+                                            {
+                                                <span class="status-badge status-badge--paused">Paused</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="status-badge status-badge--active">Active</span>
+                                            }
+                                        </div>
+                                        <div class="item-meta-line">
+                                            <span>Paid by <strong>@sub.PaidBy</strong></span>
+                                            <span aria-hidden="true">&bull;</span>
+                                            <span>Started: @sub.DateStarted.ToString("MMM dd, yyyy")</span>
+                                            <span aria-hidden="true">&bull;</span>
+                                            <span>Next payment: @(sub.IsPaused ? "Paused" : sub.NextPaymentDate.ToString("MMM dd, yyyy"))</span>
+                                        </div>
+                                    </div>
+
+                                    <div class="item-right">
+                                        <span class="item-amount">@FormatAmount(sub.PerCycleAmount)</span>
+
+                                        <div class="item-actions">
+                                            <button type="button"
+                                                    class="icon-action-btn"
+                                                    aria-label="@(sub.IsPaused ? "Resume" : "Pause") @sub.ServiceName"
+                                                    title="@(sub.IsPaused ? "Resume" : "Pause")"
+                                                    @onclick="() => ToggleSubscriptionPause(sub)">
+                                                @if (sub.IsPaused)
+                                                {
+                                                    <svg width="15" height="15" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                                                        <path d="M6 4.5L15.5 10L6 15.5V4.5Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+                                                    </svg>
+                                                }
+                                                else
+                                                {
+                                                    <svg width="15" height="15" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                                                        <rect x="5.5" y="4.5" width="3" height="11" rx="0.8" stroke="currentColor" stroke-width="1.7" />
+                                                        <rect x="11.5" y="4.5" width="3" height="11" rx="0.8" stroke="currentColor" stroke-width="1.7" />
+                                                    </svg>
+                                                }
+                                            </button>
+
+                                            <button type="button"
+                                                    class="icon-action-btn"
+                                                    aria-label="Edit @sub.ServiceName"
+                                                    title="Edit"
+                                                    @onclick="() => OpenEditSubscriptionModal(sub)">
+                                                <svg width="15" height="15" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                                                    <path d="M13.5 3.5L16.5 6.5L6.5 16.5H3.5V13.5L13.5 3.5Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+                                                </svg>
+                                            </button>
+
+                                            <button type="button"
+                                                    class="icon-action-btn icon-action-btn--danger"
+                                                    aria-label="Remove @sub.ServiceName"
+                                                    title="Remove"
+                                                    @onclick="() => RemoveSubscription(sub.Id)">
+                                                <svg width="15" height="15" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                                                    <path d="M3.5 5.5H16.5M8 5.5V3.5H12V5.5M6 5.5V16.5H14V5.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+                                                </svg>
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            }
+                        }
+                    </div>
+                </section>
+            </main>
+        }
+        else if (ActiveSection == "Members")
+        {
+            <div class="top-flush-band">
+                <header class="ledger-header">
+                    <div class="ledger-header-info">
+                        <h1 class="ledger-header-title">Members</h1>
+                        <p class="ledger-header-subtitle">@LedgerTitle</p>
+                    </div>
+                </header>
+            </div>
+            <main class="ledger-body">
+                <section class="ledger-card">
+                    <p class="empty-state">Members section placeholder.</p>
+                </section>
+            </main>
+        }
+        else if (ActiveSection == "History")
+        {
+            <div class="top-flush-band">
+                <header class="ledger-header">
+                    <div class="ledger-header-info">
+                        <h1 class="ledger-header-title">History</h1>
+                        <p class="ledger-header-subtitle">@LedgerTitle</p>
+                    </div>
+                </header>
+            </div>
+            <main class="ledger-body">
+                <section class="ledger-card">
+                    <p class="empty-state">History section placeholder.</p>
+                </section>
+            </main>
+        }
+
+        <!-- Glassmorphic Footer -->
+        <footer class="footer">
+            <div class="footer-inner">
+                <p class="copyright">&copy; 2026 SplitTab. All rights reserved.</p>
+            </div>
+        </footer>
+    </div>
+
+    <!-- Modal 1: Edit One-Off Expense (No Left Banner, Locked Scroll) -->
+    @if (IsEditExpenseModalOpen)
+    {
+        <div class="modal-backdrop" @onclick="CloseModals" @onkeydown="HandleModalKeyDown">
+            <div class="modal-card modal-card--single"
+                 role="dialog"
+                 aria-modal="true"
+                 aria-labelledby="editExpenseTitle"
+                 @onclick:stopPropagation="true">
+                <button type="button" class="modal-close" aria-label="Close modal" @onclick="CloseModals">
+                    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                        <circle cx="10" cy="10" r="8.6" stroke="#ADACAC" stroke-width="1.8" />
+                        <path d="M7.2 7.2L12.8 12.8M12.8 7.2L7.2 12.8" stroke="#ADACAC" stroke-width="1.8" stroke-linecap="round" />
+                    </svg>
+                </button>
+
+                <h2 id="editExpenseTitle" class="modal-title">Edit One-Off Expense</h2>
+
+                <div class="modal-form-grid">
+                    <div class="modal-field modal-field--full">
+                        <label for="expDescInput" class="modal-label">Description</label>
+                        <input id="expDescInput"
+                               type="text"
+                               class="modal-input"
+                               @bind="EditExpenseDescription"
+                               @bind:event="oninput" />
+                    </div>
+
+                    <div class="modal-field">
+                        <label for="expTotalInput" class="modal-label">Total Paid (@CurrencySymbol)</label>
+                        <input id="expTotalInput"
+                               type="number"
+                               step="0.01"
+                               min="0"
+                               class="modal-input"
+                               @bind="EditExpenseTotalPaid" />
+                    </div>
+
+                    <div class="modal-field">
+                        <label for="expPaidBySelect" class="modal-label">Who Paid</label>
+                        <select id="expPaidBySelect" class="modal-select" @bind="EditExpensePaidBy">
+                            @foreach (var member in Members)
+                            {
+                                <option value="@member">@member</option>
+                            }
+                        </select>
+                    </div>
+
+                    <div class="modal-field">
+                        <label for="expDateInput" class="modal-label">Date</label>
+                        <input id="expDateInput"
+                               type="date"
+                               class="modal-input"
+                               @bind="EditExpenseDate" />
+                    </div>
+
+                    <div class="modal-field">
+                        <label for="expSplitModeSelect" class="modal-label">Split Mode</label>
+                        <select id="expSplitModeSelect" class="modal-select" @bind="EditExpenseSplitMode">
+                            @foreach (var mode in SplitFilterOptions)
+                            {
+                                <option value="@mode">@mode</option>
+                            }
+                        </select>
+                    </div>
+
+                    <div class="modal-field modal-field--full">
+                        <label for="expNoteInput" class="modal-label">Note</label>
+                        <input id="expNoteInput"
+                               type="text"
+                               class="modal-input"
+                               placeholder="Optional context..."
+                               @bind="EditExpenseNote"
+                               @bind:event="oninput" />
+                    </div>
+
+                    <div class="modal-field modal-field--full">
+                        <span class="modal-label">Members Involved (Uncheck anyone excluded)</span>
+                        <div class="participant-checks">
+                            @foreach (var member in Members)
+                            {
+                                var isChecked = EditExpenseParticipants.Contains(member);
+                                <label class="participant-chip @(isChecked ? "participant-chip--checked" : string.Empty)">
+                                    <input type="checkbox"
+                                           checked="@isChecked"
+                                           @onchange="e => ToggleExpenseParticipant(member, (bool)(e.Value ?? false))" />
+                                    <span>@member</span>
+                                </label>
+                            }
+                        </div>
+                    </div>
+                </div>
+
+                @if (!string.IsNullOrWhiteSpace(ModalError))
+                {
+                    <p class="modal-error" role="alert">@ModalError</p>
+                }
+
+                <div class="modal-footer">
+                    <button type="button" class="modal-submit-btn" @onclick="SaveExpenseEdit">
+                        Save
+                    </button>
+                </div>
+            </div>
+        </div>
+    }
+
+    <!-- Modal 2: Edit Recurring Subscription (No Left Banner, Locked Scroll) -->
+    @if (IsEditSubscriptionModalOpen)
+    {
+        <div class="modal-backdrop" @onclick="CloseModals" @onkeydown="HandleModalKeyDown">
+            <div class="modal-card modal-card--single"
+                 role="dialog"
+                 aria-modal="true"
+                 aria-labelledby="editSubTitle"
+                 @onclick:stopPropagation="true">
+                <button type="button" class="modal-close" aria-label="Close modal" @onclick="CloseModals">
+                    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                        <circle cx="10" cy="10" r="8.6" stroke="#ADACAC" stroke-width="1.8" />
+                        <path d="M7.2 7.2L12.8 12.8M12.8 7.2L7.2 12.8" stroke="#ADACAC" stroke-width="1.8" stroke-linecap="round" />
+                    </svg>
+                </button>
+
+                <h2 id="editSubTitle" class="modal-title">Edit Recurring Subscription</h2>
+
+                <div class="modal-form-grid">
+                    <div class="modal-field modal-field--full">
+                        <label for="subServiceInput" class="modal-label">Service Name</label>
+                        <input id="subServiceInput"
+                               type="text"
+                               class="modal-input"
+                               @bind="EditSubServiceName"
+                               @bind:event="oninput" />
+                    </div>
+
+                    <div class="modal-field">
+                        <label for="subCycleAmountInput" class="modal-label">Per Cycle (@CurrencySymbol)</label>
+                        <input id="subCycleAmountInput"
+                               type="number"
+                               step="0.01"
+                               min="0"
+                               class="modal-input"
+                               @bind="EditSubPerCycleAmount" />
+                    </div>
+
+                    <div class="modal-field">
+                        <label for="subPaidBySelect" class="modal-label">Paid by</label>
+                        <select id="subPaidBySelect" class="modal-select" @bind="EditSubPaidBy">
+                            @foreach (var member in Members)
+                            {
+                                <option value="@member">@member</option>
+                            }
+                        </select>
+                    </div>
+
+                    <div class="modal-field">
+                        <label for="subCadenceSelect" class="modal-label">Billing Cadence</label>
+                        <select id="subCadenceSelect" class="modal-select" @bind="EditSubCadence">
+                            <option value="Month">Month</option>
+                            <option value="Weekly">Weekly</option>
+                        </select>
+                    </div>
+
+                    <div class="modal-field">
+                        <label for="subDateStartedInput" class="modal-label">Date Started</label>
+                        <input id="subDateStartedInput"
+                               type="date"
+                               class="modal-input"
+                               @bind="EditSubDateStarted" />
+                    </div>
+                </div>
+
+                @if (!string.IsNullOrWhiteSpace(ModalError))
+                {
+                    <p class="modal-error" role="alert">@ModalError</p>
+                }
+
+                <div class="modal-footer">
+                    <button type="button" class="modal-submit-btn" @onclick="SaveSubscriptionEdit">
+                        Save
+                    </button>
+                </div>
+            </div>
+        </div>
+    }
+
+    <!-- Modal 3: Record Custom Payment (Partial / Overpayment) -->
+    @if (IsRecordPaymentModalOpen)
+    {
+        <div class="modal-backdrop" @onclick="CloseModals" @onkeydown="HandleModalKeyDown">
+            <div class="modal-card modal-card--single"
+                 role="dialog"
+                 aria-modal="true"
+                 aria-labelledby="recordPaymentTitle"
+                 @onclick:stopPropagation="true">
+                <button type="button" class="modal-close" aria-label="Close modal" @onclick="CloseModals">
+                    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                        <circle cx="10" cy="10" r="8.6" stroke="#ADACAC" stroke-width="1.8" />
+                        <path d="M7.2 7.2L12.8 12.8M12.8 7.2L7.2 12.8" stroke="#ADACAC" stroke-width="1.8" stroke-linecap="round" />
+                    </svg>
+                </button>
+
+                <h2 id="recordPaymentTitle" class="modal-title">Record Payment</h2>
+
+                <div class="modal-form-grid">
+                    <div class="modal-field">
+                        <label for="payFromSelect" class="modal-label">Payer</label>
+                        <select id="payFromSelect" class="modal-select" @bind="PaymentFromMember">
+                            @foreach (var member in Members)
+                            {
+                                <option value="@member">@member</option>
+                            }
+                        </select>
+                    </div>
+
+                    <div class="modal-field">
+                        <label for="payToSelect" class="modal-label">Recipient</label>
+                        <select id="payToSelect" class="modal-select" @bind="PaymentToMember">
+                            @foreach (var member in Members)
+                            {
+                                <option value="@member">@member</option>
+                            }
+                        </select>
+                    </div>
+
+                    <div class="modal-field modal-field--full">
+                        <label for="payAmountInput" class="modal-label">Amount Paid (@CurrencySymbol)</label>
+                        <input id="payAmountInput"
+                               type="number"
+                               step="0.01"
+                               min="0"
+                               class="modal-input"
+                               @bind="PaymentAmount" />
+                    </div>
+                </div>
+
+                @if (!string.IsNullOrWhiteSpace(ModalError))
+                {
+                    <p class="modal-error" role="alert">@ModalError</p>
+                }
+
+                <div class="modal-footer">
+                    <button type="button" class="modal-submit-btn" @onclick="SaveRecordedPayment">
+                        Save
+                    </button>
+                </div>
+            </div>
+        </div>
+    }
+</div>
