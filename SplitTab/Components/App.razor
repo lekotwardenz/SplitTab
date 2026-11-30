@@ -1,0 +1,50 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <BasePath />
+    <ResourcePreloader />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=K2D:wght@700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="@Assets["lib/bootstrap/dist/css/bootstrap.min.css"]" />
+    <link rel="stylesheet" href="@Assets["app.css"]" />
+    <link rel="stylesheet" href="@Assets["SplitTab.styles.css"]" />
+    <ImportMap />
+    <link rel="icon" type="image/png" href="favicon.png" />
+    <HeadOutlet @rendermode="InteractiveServer" />
+</head>
+
+<body>
+    <Routes />
+    <ReconnectModal />
+    <script src="@Assets["_framework/blazor.web.js"]"></script>
+    <script src="https://unpkg.com/media-shader@latest/media-shader.js"></script>
+    <script>
+        window.splitTabCarousel = {
+            scroll: function (trackId, direction) {
+                const track = document.getElementById(trackId);
+                if (!track) return;
+                const scrollStep = Math.max(track.clientWidth * 0.6, 260);
+                track.scrollBy({
+                    left: scrollStep * direction,
+                    behavior: "smooth"
+                });
+            },
+            sync: function (trackId, prevId, nextId) {
+                const track = document.getElementById(trackId);
+                const prevBtn = document.getElementById(prevId);
+                const nextBtn = document.getElementById(nextId);
+                if (!track || !prevBtn || !nextBtn) return;
+
+                const tolerance = 4;
+                prevBtn.disabled = track.scrollLeft <= tolerance;
+                nextBtn.disabled = track.scrollLeft + track.clientWidth >= track.scrollWidth - tolerance;
+            }
+        };
+    </script>
+</body>
+
+</html>
