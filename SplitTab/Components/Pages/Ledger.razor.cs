@@ -60,6 +60,7 @@ public partial class Ledger
         public DateOnly DateStarted { get; set; }
         public int CyclesElapsed { get; set; } = 1;
         public bool IsPaused { get; set; }
+        public List<string> Participants { get; set; } = new();
 
         public DateOnly NextPaymentDate =>
             BillingCadence == "Weekly"
@@ -105,6 +106,7 @@ public partial class Ledger
     private string EditSubPaidBy { get; set; } = string.Empty;
     private string EditSubCadence { get; set; } = "Month";
     private DateOnly EditSubDateStarted { get; set; } = DateOnly.FromDateTime(DateTime.Today);
+    private HashSet<string> EditSubParticipants { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
     // Record Payment Form Fields
     private string PaymentFromMember { get; set; } = string.Empty;
@@ -168,10 +170,14 @@ public partial class Ledger
                     paidMap[sub.PaidBy] += accrued;
                 }
 
-                if (Members.Count > 0)
+                var subParticipants = (sub.Participants.Count > 0 ? sub.Participants : Members)
+                    .Where(shareMap.ContainsKey)
+                    .ToList();
+
+                if (subParticipants.Count > 0)
                 {
-                    var subShare = accrued / Members.Count;
-                    foreach (var m in Members)
+                    var subShare = accrued / subParticipants.Count;
+                    foreach (var m in subParticipants)
                     {
                         shareMap[m] += subShare;
                     }
@@ -356,7 +362,8 @@ public partial class Ledger
                 BillingCadence = "Month",
                 DateStarted = DateOnly.FromDateTime(DateTime.Today.AddMonths(-2)),
                 CyclesElapsed = 2,
-                IsPaused = false
+                IsPaused = false,
+                Participants = new List<string>(Members)
             },
             new()
             {
@@ -366,7 +373,8 @@ public partial class Ledger
                 BillingCadence = "Month",
                 DateStarted = DateOnly.FromDateTime(DateTime.Today.AddMonths(-1)),
                 CyclesElapsed = 1,
-                IsPaused = false
+                IsPaused = false,
+                Participants = new List<string>(Members)
             }
         };
     }
@@ -474,6 +482,16 @@ public partial class Ledger
         }
     }
 
+    private decimal GetExpenseMemberCalculatedShare(string member)
+    {
+        if (!EditExpenseParticipants.Contains(member) || EditExpenseParticipants.Count == 0 || EditExpenseTotalPaid <= 0)
+        {
+            return 0m;
+        }
+
+        return Math.Round(EditExpenseTotalPaid / EditExpenseParticipants.Count, 2);
+    }
+
     private void SaveExpenseEdit()
     {
         if (string.IsNullOrWhiteSpace(EditExpenseDescription))
@@ -524,7 +542,31 @@ public partial class Ledger
         EditSubPaidBy = sub.PaidBy;
         EditSubCadence = sub.BillingCadence;
         EditSubDateStarted = sub.DateStarted;
+        var activeList = sub.Participants.Count > 0 ? sub.Participants : Members;
+        EditSubParticipants = new HashSet<string>(activeList, StringComparer.OrdinalIgnoreCase);
         IsEditSubscriptionModalOpen = true;
+    }
+
+    private void ToggleSubscriptionParticipant(string member, bool isChecked)
+    {
+        if (isChecked)
+        {
+            EditSubParticipants.Add(member);
+        }
+        else
+        {
+            EditSubParticipants.Remove(member);
+        }
+    }
+
+    private decimal GetSubscriptionMemberCalculatedShare(string member)
+    {
+        if (!EditSubParticipants.Contains(member) || EditSubParticipants.Count == 0 || EditSubPerCycleAmount <= 0)
+        {
+            return 0m;
+        }
+
+        return Math.Round(EditSubPerCycleAmount / EditSubParticipants.Count, 2);
     }
 
     private void SaveSubscriptionEdit()
@@ -541,6 +583,12 @@ public partial class Ledger
             return;
         }
 
+        if (EditSubParticipants.Count == 0)
+        {
+            ModalError = "Select at least one member involved in this subscription.";
+            return;
+        }
+
         var target = Subscriptions.FirstOrDefault(s => s.Id == EditingSubId);
         if (target is not null)
         {
@@ -549,6 +597,7 @@ public partial class Ledger
             target.PaidBy = EditSubPaidBy;
             target.BillingCadence = EditSubCadence;
             target.DateStarted = EditSubDateStarted;
+            target.Participants = Members.Where(m => EditSubParticipants.Contains(m)).ToList();
         }
 
         CloseModals();
