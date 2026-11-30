@@ -358,7 +358,7 @@
     transform: translateY(-1px);
 }
 
-/* Members Header Search & Handle Filter Toolbar */
+/* Members & History Header Search & Handle Filter Toolbar */
 .members-header {
     align-items: flex-end;
     border-bottom: none;
@@ -953,7 +953,7 @@
 }
 
 /* =========================================
-   7. PARTS 4 & 5: EXPENSES & SUBSCRIPTIONS
+   7. PARTS 4 & 5: EXPENSES, SUBSCRIPTIONS & HISTORY RECORDS
    ========================================= */
 .filter-pills {
     display: inline-flex;
@@ -1090,6 +1090,10 @@
     font-size: 1.05rem;
     font-weight: 700;
     color: var(--text-white);
+}
+
+.history-amount {
+    color: var(--gold-highlight);
 }
 
 .item-actions {
@@ -1330,7 +1334,7 @@
 
 .handle-editor-row {
     display: grid;
-    grid-template-columns: 1fr 1.35fr 28px;
+    grid-template-columns: 1fr 1.35fr 32px;
     gap: 8px;
     align-items: center;
 }

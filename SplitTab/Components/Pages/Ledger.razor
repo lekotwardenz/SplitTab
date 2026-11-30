@@ -520,8 +520,8 @@
                                 <!-- Circular Avatar with Hover Upload Trigger -->
                                 <label class="member-avatar-circle" title="Click to upload profile photo for @profile.Name">
                                     <InputFile class="avatar-file-input"
-                                            accept="image/*"
-                                            OnChange="e => HandleAvatarUploadAsync(profile, e)" />
+                                               accept="image/*"
+                                               OnChange="e => HandleAvatarUploadAsync(profile, e)" />
 
                                     @if (!string.IsNullOrWhiteSpace(profile.AvatarDataUrl))
                                     {
@@ -594,18 +594,114 @@
         }
         else if (ActiveSection == "History")
         {
+            <!-- Part 1: Flush Header with Date Created, Ledger ID & Search Bar (No Filter) -->
             <div class="top-flush-band">
-                <header class="ledger-header">
+                <header class="ledger-header members-header">
                     <div class="ledger-header-info">
                         <span class="ledger-eyebrow">Active Workspace</span>
                         <h1 class="ledger-header-title">History</h1>
                         <p class="ledger-header-subtitle">@LedgerTitle</p>
+                        <div class="ledger-meta-row">
+                            <span class="ledger-meta-item">
+                                <span class="ledger-meta-label">Date Created:</span> @LedgerCreatedDate.ToString("MMM dd, yyyy")
+                            </span>
+                            <span class="ledger-meta-sep" aria-hidden="true">|</span>
+                            <span class="ledger-meta-item">
+                                <span class="ledger-meta-label">Ledger ID:</span>
+                                <code class="ledger-id-code">@DisplayLedgerId</code>
+                            </span>
+                            <span class="ledger-meta-sep" aria-hidden="true">|</span>
+                            <span class="ledger-meta-item">
+                                <span class="ledger-meta-label">Settlements Recorded:</span> @RecordedPayments.Count
+                            </span>
+                        </div>
+                    </div>
+
+                    <div class="members-toolbar" role="search" aria-label="Search settlement history">
+                        <div class="members-search-box">
+                            <svg class="search-icon" width="16" height="16" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                                <circle cx="9" cy="9" r="6" stroke="currentColor" stroke-width="1.7" />
+                                <path d="M13.5 13.5L17 17" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+                            </svg>
+                            <input type="text"
+                                   class="members-search-input"
+                                   placeholder="Search payer, recipient, or amount..."
+                                   aria-label="Search settlement history"
+                                   @bind="HistorySearchQuery"
+                                   @bind:event="oninput" />
+                        </div>
                     </div>
                 </header>
             </div>
+
+            <!-- Part 2: Settlement Records from Who Pays Whom & Settlements -->
             <main class="ledger-body">
-                <section class="ledger-card">
-                    <p class="empty-state">History section placeholder.</p>
+                <section class="ledger-card" aria-label="Settlement history records">
+                    <div class="panel-header panel-header--spread">
+                        <div>
+                            <h2 class="panel-title">Settlement Records</h2>
+                            <p class="panel-subtitle">Completed transfers marked paid or recorded from Who Pays Whom &amp; Settlements</p>
+                        </div>
+
+                        <button type="button" class="btn-record-payment" @onclick="OpenRecordPaymentModal">
+                            + Record Payment
+                        </button>
+                    </div>
+
+                    <div class="items-list">
+                        @if (RecordedPayments.Count == 0)
+                        {
+                            <div class="empty-state">
+                                No settlements have been recorded yet. Mark a transfer paid in the Ledger section or click "+ Record Payment".
+                            </div>
+                        }
+                        else if (!FilteredRecordedPayments.Any())
+                        {
+                            <div class="empty-state">No settlement records match "@HistorySearchQuery".</div>
+                        }
+                        else
+                        {
+                            @foreach (var payment in FilteredRecordedPayments)
+                            {
+                                <div class="ledger-item-row">
+                                    <div class="item-main">
+                                        <div class="item-title-line">
+                                            <span class="transfer-route">
+                                                <span class="item-title">@payment.FromMember</span>
+                                                <svg class="transfer-arrow-icon" width="16" height="16" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                                                    <path d="M4 10H16M16 10L11.5 5.5M16 10L11.5 14.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+                                                </svg>
+                                                <span class="item-title">@payment.ToMember</span>
+                                            </span>
+                                            <span class="status-badge status-badge--active">Paid</span>
+                                        </div>
+
+                                        <div class="item-meta-line">
+                                            <span>Settled on <strong>@payment.PaidAt.ToString("MMM dd, yyyy")</strong></span>
+                                            <span aria-hidden="true">&bull;</span>
+                                            <span>@payment.PaidAt.ToString("hh:mm tt")</span>
+                                        </div>
+                                    </div>
+
+                                    <div class="item-right">
+                                        <span class="item-amount history-amount">@FormatAmount(payment.Amount)</span>
+
+                                        <div class="item-actions">
+                                            <button type="button"
+                                                    class="icon-action-btn icon-action-btn--danger"
+                                                    aria-label="Revert payment from @payment.FromMember to @payment.ToMember"
+                                                    title="Undo settlement"
+                                                    @onclick="() => RemoveRecordedPayment(payment.Id)">
+                                                <svg width="15" height="15" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                                                    <path d="M3.5 5.5H16.5M8 5.5V3.5H12V5.5M6 5.5V16.5H14V5.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+                                                </svg>
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            }
+                        }
+                    </div>
                 </section>
             </main>
         }

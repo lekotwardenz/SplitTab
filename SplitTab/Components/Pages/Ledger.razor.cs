@@ -34,6 +34,7 @@ public partial class Ledger
     private string DisplayLedgerId { get; set; } = "ST-8492A";
     private string LedgerTitle { get; set; } = "Weekend Roadtrip";
     private string CurrencyCode { get; set; } = "PHP";
+    private DateOnly LedgerCreatedDate { get; set; } = DateOnly.FromDateTime(DateTime.Today.AddDays(-5));
     private List<string> Members { get; set; } = new();
 
     // Models
@@ -83,7 +84,7 @@ public partial class Ledger
                 : DateStarted.AddMonths(CyclesElapsed);
     }
 
-    private record RecordedPayment(string FromMember, string ToMember, decimal Amount);
+    private record RecordedPayment(Guid Id, string FromMember, string ToMember, decimal Amount, DateTime PaidAt);
     private record TransferSuggestion(Guid Id, string FromMember, string ToMember, decimal Amount);
     private record MemberBalanceRow(string Member, decimal Paid, decimal Share, decimal Net);
 
@@ -99,6 +100,7 @@ public partial class Ledger
     private string SelectedExpenseFilter { get; set; } = "All";
     private string MemberSearchQuery { get; set; } = string.Empty;
     private string SelectedHandleFilter { get; set; } = "All";
+    private string HistorySearchQuery { get; set; } = string.Empty;
 
     // Modal States
     private bool IsEditExpenseModalOpen { get; set; }
@@ -186,6 +188,27 @@ public partial class Ledger
                     GetMemberHandles(p.Name).Any(h =>
                         h.Label.Contains(term, StringComparison.OrdinalIgnoreCase) ||
                         h.Value.Contains(term, StringComparison.OrdinalIgnoreCase)));
+            }
+
+            return query;
+        }
+    }
+
+    private IEnumerable<RecordedPayment> FilteredRecordedPayments
+    {
+        get
+        {
+            IEnumerable<RecordedPayment> query = RecordedPayments
+                .OrderByDescending(p => p.PaidAt);
+
+            if (!string.IsNullOrWhiteSpace(HistorySearchQuery))
+            {
+                var term = HistorySearchQuery.Trim();
+                query = query.Where(p =>
+                    p.FromMember.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                    p.ToMember.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                    p.Amount.ToString("N2").Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                    p.PaidAt.ToString("MMM dd, yyyy").Contains(term, StringComparison.OrdinalIgnoreCase));
             }
 
             return query;
@@ -507,7 +530,17 @@ public partial class Ledger
 
     private void MarkTransferPaid(TransferSuggestion transfer)
     {
-        RecordedPayments.Add(new RecordedPayment(transfer.FromMember, transfer.ToMember, transfer.Amount));
+        RecordedPayments.Add(new RecordedPayment(
+            Guid.NewGuid(),
+            transfer.FromMember,
+            transfer.ToMember,
+            transfer.Amount,
+            DateTime.Now));
+    }
+
+    private void RemoveRecordedPayment(Guid id)
+    {
+        RecordedPayments.RemoveAll(p => p.Id == id);
     }
 
     // =========================================
@@ -733,7 +766,12 @@ public partial class Ledger
             return;
         }
 
-        RecordedPayments.Add(new RecordedPayment(PaymentFromMember, PaymentToMember, Math.Round(PaymentAmount, 2)));
+        RecordedPayments.Add(new RecordedPayment(
+            Guid.NewGuid(),
+            PaymentFromMember,
+            PaymentToMember,
+            Math.Round(PaymentAmount, 2),
+            DateTime.Now));
         CloseModals();
     }
 

@@ -1,10 +1,13 @@
 window.splitTabLedger = {
     copyText: async function (text) {
         if (!text) return false;
-
-        if (navigator.clipboard && window.isSecureContext) {
-            await navigator.clipboard.writeText(text);
-            return true;
+        try {
+            if (navigator.clipboard && window.isSecureContext) {
+                await navigator.clipboard.writeText(text);
+                return true;
+            }
+        } catch (err) {
+            // Fallback below
         }
 
         const textArea = document.createElement("textarea");
@@ -14,7 +17,6 @@ window.splitTabLedger = {
         document.body.appendChild(textArea);
         textArea.focus();
         textArea.select();
-
         try {
             document.execCommand("copy");
             return true;
