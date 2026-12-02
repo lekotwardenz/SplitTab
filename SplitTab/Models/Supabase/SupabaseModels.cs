@@ -6,7 +6,7 @@ namespace SplitTab.Models.Supabase;
 [Table("ledgers")]
 public class LedgerRecord : BaseModel
 {
-    [PrimaryKey("id", true)]
+    [PrimaryKey("id", false)]
     public Guid Id { get; set; }
 
     [Column("code")]
@@ -25,7 +25,7 @@ public class LedgerRecord : BaseModel
 [Table("ledger_members")]
 public class LedgerMemberRecord : BaseModel
 {
-    [PrimaryKey("id", true)]
+    [PrimaryKey("id", false)]
     public Guid Id { get; set; }
 
     [Column("ledger_id")]
@@ -44,7 +44,7 @@ public class LedgerMemberRecord : BaseModel
 [Table("member_payment_handles")]
 public class MemberPaymentHandleRecord : BaseModel
 {
-    [PrimaryKey("id", true)]
+    [PrimaryKey("id", false)]
     public Guid Id { get; set; }
 
     [Column("member_id")]
@@ -60,7 +60,7 @@ public class MemberPaymentHandleRecord : BaseModel
 [Table("one_off_expenses")]
 public class OneOffExpenseRecord : BaseModel
 {
-    [PrimaryKey("id", true)]
+    [PrimaryKey("id", false)]
     public Guid Id { get; set; }
 
     [Column("ledger_id")]
@@ -86,12 +86,21 @@ public class OneOffExpenseRecord : BaseModel
 
     [Column("participant_member_ids")]
     public List<Guid> ParticipantMemberIds { get; set; } = new();
+
+    private Dictionary<Guid, decimal> _participantShares = new();
+
+    [Column("participant_shares")]
+    public Dictionary<Guid, decimal> ParticipantShares
+    {
+        get => _participantShares;
+        set => _participantShares = value ?? new();
+    }
 }
 
 [Table("recurring_subscriptions")]
 public class RecurringSubscriptionRecord : BaseModel
 {
-    [PrimaryKey("id", true)]
+    [PrimaryKey("id", false)]
     public Guid Id { get; set; }
 
     [Column("ledger_id")]
@@ -125,7 +134,7 @@ public class RecurringSubscriptionRecord : BaseModel
 [Table("recorded_payments")]
 public class RecordedPaymentRecord : BaseModel
 {
-    [PrimaryKey("id", true)]
+    [PrimaryKey("id", false)]
     public Guid Id { get; set; }
 
     [Column("ledger_id")]

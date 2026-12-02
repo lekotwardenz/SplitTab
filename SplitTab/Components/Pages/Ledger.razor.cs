@@ -63,6 +63,7 @@ public partial class Ledger
         public string Note { get; set; } = string.Empty;
         public string SplitMode { get; set; } = "Equal";
         public List<string> Participants { get; set; } = new();
+        public Dictionary<string, decimal> ParticipantShares { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     }
 
     private class RecurringSubscriptionItem
@@ -107,12 +108,14 @@ public partial class Ledger
     private bool IsRecordPaymentModalOpen { get; set; }
     private bool IsMemberFormModalOpen { get; set; }
     private bool IsDeleteMemberModalOpen { get; set; }
+    private bool IsDeleteLedgerModalOpen { get; set; }
     private bool IsAnyModalOpen =>
         IsEditExpenseModalOpen ||
         IsEditSubscriptionModalOpen ||
         IsRecordPaymentModalOpen ||
         IsMemberFormModalOpen ||
-        IsDeleteMemberModalOpen;
+        IsDeleteMemberModalOpen ||
+        IsDeleteLedgerModalOpen;
     private string ModalError { get; set; } = string.Empty;
 
     // Member Add/Edit & Delete Modal State
@@ -132,6 +135,7 @@ public partial class Ledger
     private string EditExpenseNote { get; set; } = string.Empty;
     private string EditExpenseSplitMode { get; set; } = "Equal";
     private HashSet<string> EditExpenseParticipants { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    private Dictionary<string, decimal> EditExpenseCustomShares { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
     // Add/Edit Subscription Form Fields
     private bool IsAddingNewSub { get; set; }
@@ -245,10 +249,36 @@ public partial class Ledger
                 var activeParticipants = exp.Participants.Where(shareMap.ContainsKey).ToList();
                 if (activeParticipants.Count > 0)
                 {
-                    var splitShare = exp.TotalPaid / activeParticipants.Count;
-                    foreach (var p in activeParticipants)
+                    if (string.Equals(exp.SplitMode, "Exact", StringComparison.OrdinalIgnoreCase) &&
+                        exp.ParticipantShares.Count > 0)
                     {
-                        shareMap[p] += splitShare;
+                        foreach (var p in activeParticipants)
+                        {
+                            if (exp.ParticipantShares.TryGetValue(p, out var exactShare))
+                            {
+                                shareMap[p] += exactShare;
+                            }
+                        }
+                    }
+                    else if (string.Equals(exp.SplitMode, "%", StringComparison.OrdinalIgnoreCase) &&
+                             exp.ParticipantShares.Count > 0)
+                    {
+                        var computedShares = ComputePercentageCurrencyShares(
+                            exp.TotalPaid,
+                            activeParticipants,
+                            exp.ParticipantShares);
+                        foreach (var kvp in computedShares)
+                        {
+                            shareMap[kvp.Key] += kvp.Value;
+                        }
+                    }
+                    else
+                    {
+                        var splitShare = exp.TotalPaid / activeParticipants.Count;
+                        foreach (var p in activeParticipants)
+                        {
+                            shareMap[p] += splitShare;
+                        }
                     }
                 }
             }
@@ -400,7 +430,13 @@ public partial class Ledger
             Participants = e.ParticipantMemberIds
                 .Where(memberNameById.ContainsKey)
                 .Select(id => memberNameById[id])
-                .ToList()
+                .ToList(),
+            ParticipantShares = e.ParticipantShares
+                .Where(kvp => memberNameById.ContainsKey(kvp.Key))
+                .ToDictionary(
+                    kvp => memberNameById[kvp.Key],
+                    kvp => kvp.Value,
+                    StringComparer.OrdinalIgnoreCase)
         }).ToList();
 
         Subscriptions = workspace.Subscriptions.Select(s => new RecurringSubscriptionItem
@@ -869,6 +905,24 @@ public partial class Ledger
     }
 
     // Add/Edit One-Off Expense Modal
+    private decimal ActivePercentageSum =>
+        EditExpenseParticipants.Sum(m => EditExpenseCustomShares.GetValueOrDefault(m, 0m));
+
+    private decimal ActiveExactSum =>
+        EditExpenseParticipants.Sum(m => EditExpenseCustomShares.GetValueOrDefault(m, 0m));
+
+    private void InitializeEditExpenseCustomShares(IReadOnlyDictionary<string, decimal>? existingShares = null)
+    {
+        EditExpenseCustomShares = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+        foreach (var member in Members)
+        {
+            var value = existingShares is not null && existingShares.TryGetValue(member, out var saved)
+                ? saved
+                : 0m;
+            EditExpenseCustomShares[member] = value;
+        }
+    }
+
     private void OpenAddExpenseModal()
     {
         ModalError = string.Empty;
@@ -881,6 +935,7 @@ public partial class Ledger
         EditExpenseNote = string.Empty;
         EditExpenseSplitMode = "Equal";
         EditExpenseParticipants = new HashSet<string>(Members, StringComparer.OrdinalIgnoreCase);
+        InitializeEditExpenseCustomShares();
         IsEditExpenseModalOpen = true;
     }
 
@@ -896,7 +951,41 @@ public partial class Ledger
         EditExpenseNote = item.Note;
         EditExpenseSplitMode = item.SplitMode;
         EditExpenseParticipants = new HashSet<string>(item.Participants, StringComparer.OrdinalIgnoreCase);
+        InitializeEditExpenseCustomShares(item.ParticipantShares);
+        if (string.Equals(EditExpenseSplitMode, "Exact", StringComparison.OrdinalIgnoreCase))
+        {
+            EditExpenseTotalPaid = Math.Round(ActiveExactSum, 2);
+        }
         IsEditExpenseModalOpen = true;
+    }
+
+    private void OnExpenseSplitModeChanged(ChangeEventArgs e)
+    {
+        EditExpenseSplitMode = e.Value?.ToString() ?? "Equal";
+        ModalError = string.Empty;
+        if (string.Equals(EditExpenseSplitMode, "Exact", StringComparison.OrdinalIgnoreCase))
+        {
+            EditExpenseTotalPaid = Math.Round(ActiveExactSum, 2);
+        }
+    }
+
+    private decimal GetExpenseCustomShareValue(string member) =>
+        EditExpenseCustomShares.GetValueOrDefault(member, 0m);
+
+    private void OnExpenseCustomShareChanged(string member, ChangeEventArgs e)
+    {
+        var parsed = decimal.TryParse(e.Value?.ToString(), out var val) ? Math.Max(0m, val) : 0m;
+        if (string.Equals(EditExpenseSplitMode, "%", StringComparison.OrdinalIgnoreCase))
+        {
+            parsed = Math.Min(100m, parsed);
+        }
+
+        EditExpenseCustomShares[member] = Math.Round(parsed, 2);
+
+        if (string.Equals(EditExpenseSplitMode, "Exact", StringComparison.OrdinalIgnoreCase))
+        {
+            EditExpenseTotalPaid = Math.Round(ActiveExactSum, 2);
+        }
     }
 
     private void ToggleExpenseParticipant(string member, bool isChecked)
@@ -908,6 +997,12 @@ public partial class Ledger
         else
         {
             EditExpenseParticipants.Remove(member);
+            EditExpenseCustomShares[member] = 0m;
+        }
+
+        if (string.Equals(EditExpenseSplitMode, "Exact", StringComparison.OrdinalIgnoreCase))
+        {
+            EditExpenseTotalPaid = Math.Round(ActiveExactSum, 2);
         }
     }
 
@@ -921,6 +1016,34 @@ public partial class Ledger
         return Math.Round(EditExpenseTotalPaid / EditExpenseParticipants.Count, 2);
     }
 
+    private static Dictionary<string, decimal> ComputePercentageCurrencyShares(
+        decimal totalPaid,
+        IReadOnlyList<string> activeParticipants,
+        IReadOnlyDictionary<string, decimal> percentages)
+    {
+        var result = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+        if (activeParticipants.Count == 0) return result;
+
+        decimal runningSum = 0m;
+        for (int i = 0; i < activeParticipants.Count; i++)
+        {
+            var member = activeParticipants[i];
+            if (i < activeParticipants.Count - 1)
+            {
+                var pct = percentages.GetValueOrDefault(member, 0m);
+                var share = Math.Round(totalPaid * (pct / 100m), 2);
+                result[member] = share;
+                runningSum += share;
+            }
+            else
+            {
+                result[member] = Math.Round(totalPaid - runningSum, 2);
+            }
+        }
+
+        return result;
+    }
+
     private async Task SaveExpenseEdit()
     {
         if (IsSaving) return;
@@ -931,15 +1054,27 @@ public partial class Ledger
             return;
         }
 
+        if (EditExpenseParticipants.Count == 0)
+        {
+            ModalError = "Select at least one member involved in this expense.";
+            return;
+        }
+
+        if (string.Equals(EditExpenseSplitMode, "Exact", StringComparison.OrdinalIgnoreCase))
+        {
+            EditExpenseTotalPaid = Math.Round(ActiveExactSum, 2);
+        }
+
         if (EditExpenseTotalPaid <= 0)
         {
             ModalError = "Total paid must be greater than zero.";
             return;
         }
 
-        if (EditExpenseParticipants.Count == 0)
+        if (string.Equals(EditExpenseSplitMode, "%", StringComparison.OrdinalIgnoreCase) &&
+            Math.Abs(ActivePercentageSum - 100m) > 0.01m)
         {
-            ModalError = "Select at least one member involved in this expense.";
+            ModalError = $"Percentages for selected participants must total 100% (currently {ActivePercentageSum:0.##}%).";
             return;
         }
 
@@ -957,6 +1092,23 @@ public partial class Ledger
             .Select(id => id!.Value)
             .ToList();
 
+        var customSharesById = new Dictionary<Guid, decimal>();
+        var customSharesByName = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+
+        if (!string.Equals(EditExpenseSplitMode, "Equal", StringComparison.OrdinalIgnoreCase))
+        {
+            foreach (var name in participantNames)
+            {
+                var id = FindMemberId(name);
+                if (id.HasValue)
+                {
+                    var shareVal = Math.Round(EditExpenseCustomShares.GetValueOrDefault(name, 0m), 2);
+                    customSharesById[id.Value] = shareVal;
+                    customSharesByName[name] = shareVal;
+                }
+            }
+        }
+
         IsSaving = true;
         try
         {
@@ -970,7 +1122,8 @@ public partial class Ledger
                 ExpenseDate = EditExpenseDate,
                 Note = EditExpenseNote.Trim(),
                 SplitMode = EditExpenseSplitMode,
-                ParticipantMemberIds = participantIds
+                ParticipantMemberIds = participantIds,
+                ParticipantShares = customSharesById
             };
 
             if (IsAddingNewExpense)
@@ -992,14 +1145,16 @@ public partial class Ledger
                     target.Note = record.Note;
                     target.SplitMode = record.SplitMode;
                     target.Participants = participantNames;
+                    target.ParticipantShares = customSharesByName;
                 }
             }
 
             CloseModals();
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            ModalError = "Unable to save expense changes. Please try again.";
+            Console.Error.WriteLine($"[SplitTab] SaveExpenseEdit failed: {ex}");
+            ModalError = $"Unable to save expense: {FormatExceptionMessage(ex)}";
         }
         finally
         {
@@ -1121,6 +1276,12 @@ public partial class Ledger
             }
         }
 
+        if (CurrentLedgerDbId == Guid.Empty)
+        {
+            ModalError = "Workspace ledger ID is not loaded.";
+            return;
+        }
+
         IsSaving = true;
         try
         {
@@ -1133,7 +1294,7 @@ public partial class Ledger
                 PerCycleAmount = Math.Round(EditSubPerCycleAmount, 2),
                 BillingCadence = EditSubCadence,
                 DateStarted = EditSubDateStarted,
-                CyclesElapsed = target?.CyclesElapsed ?? 1,
+                CyclesElapsed = Math.Max(1, target?.CyclesElapsed ?? 1),
                 IsPaused = target?.IsPaused ?? false,
                 ParticipantMemberIds = participantIds
             };
@@ -1157,9 +1318,10 @@ public partial class Ledger
 
             CloseModals();
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            ModalError = "Unable to save subscription changes. Please try again.";
+            Console.Error.WriteLine($"[SplitTab] SaveSubscriptionEdit failed: {ex}");
+            ModalError = $"Unable to save subscription: {FormatExceptionMessage(ex)}";
         }
         finally
         {
@@ -1198,6 +1360,33 @@ public partial class Ledger
         }
     }
 
+    private void OpenDeleteLedgerModal()
+    {
+        ModalError = string.Empty;
+        IsDeleteLedgerModalOpen = true;
+    }
+
+    private async Task ConfirmDeleteLedger()
+    {
+        if (IsSaving || CurrentLedgerDbId == Guid.Empty) return;
+
+        IsSaving = true;
+        try
+        {
+            await LedgerService.DeleteLedgerAsync(CurrentLedgerDbId);
+            CloseModals();
+            Navigation.NavigateTo("/");
+        }
+        catch (Exception)
+        {
+            ModalError = "Unable to delete ledger. Please try again.";
+        }
+        finally
+        {
+            IsSaving = false;
+        }
+    }
+
     private void CloseModals()
     {
         IsEditExpenseModalOpen = false;
@@ -1205,6 +1394,7 @@ public partial class Ledger
         IsRecordPaymentModalOpen = false;
         IsMemberFormModalOpen = false;
         IsDeleteMemberModalOpen = false;
+        IsDeleteLedgerModalOpen = false;
         MemberPendingDeletion = null;
         ModalError = string.Empty;
     }
@@ -1223,6 +1413,11 @@ public partial class Ledger
         amount > 0 ? $"+{CurrencySymbol}{amount:N2}" :
         amount < 0 ? $"-{CurrencySymbol}{Math.Abs(amount):N2}" :
         $"{CurrencySymbol}0.00";
+
+    private static string FormatExceptionMessage(Exception ex) =>
+        ex.InnerException is not null
+            ? $"{ex.Message} ({ex.InnerException.Message})"
+            : ex.Message;
 
     private static string GetNetClass(decimal net) =>
         net > 0.01m ? "net-positive" :

@@ -431,6 +431,7 @@ public class LedgerService
             .Set(e => e.Note, expense.Note)
             .Set(e => e.SplitMode, expense.SplitMode)
             .Set(e => e.ParticipantMemberIds, expense.ParticipantMemberIds)
+            .Set(e => e.ParticipantShares, expense.ParticipantShares)
             .Update();
 
         return resp.Models.FirstOrDefault() ?? expense;
@@ -506,6 +507,50 @@ public class LedgerService
         await _supabase
             .From<RecordedPaymentRecord>()
             .Filter("id", Constants.Operator.Equals, paymentId.ToString())
+            .Delete();
+    }
+
+    public async Task DeleteLedgerAsync(Guid ledgerId)
+    {
+        await EnsureInitializedAsync();
+
+        var membersResp = await _supabase
+            .From<LedgerMemberRecord>()
+            .Filter("ledger_id", Constants.Operator.Equals, ledgerId.ToString())
+            .Get();
+
+        var memberIds = membersResp.Models.Select(m => m.Id.ToString()).ToList();
+        if (memberIds.Count > 0)
+        {
+            await _supabase
+                .From<MemberPaymentHandleRecord>()
+                .Filter("member_id", Constants.Operator.In, memberIds)
+                .Delete();
+        }
+
+        await _supabase
+            .From<RecordedPaymentRecord>()
+            .Filter("ledger_id", Constants.Operator.Equals, ledgerId.ToString())
+            .Delete();
+
+        await _supabase
+            .From<OneOffExpenseRecord>()
+            .Filter("ledger_id", Constants.Operator.Equals, ledgerId.ToString())
+            .Delete();
+
+        await _supabase
+            .From<RecurringSubscriptionRecord>()
+            .Filter("ledger_id", Constants.Operator.Equals, ledgerId.ToString())
+            .Delete();
+
+        await _supabase
+            .From<LedgerMemberRecord>()
+            .Filter("ledger_id", Constants.Operator.Equals, ledgerId.ToString())
+            .Delete();
+
+        await _supabase
+            .From<LedgerRecord>()
+            .Filter("id", Constants.Operator.Equals, ledgerId.ToString())
             .Delete();
     }
 }

@@ -75,7 +75,18 @@
                     <div class="ledger-header-info">
                         <span class="ledger-eyebrow">Active Workspace</span>
                         <h1 class="ledger-header-title">Ledger</h1>
-                        <p class="ledger-header-subtitle">@LedgerTitle</p>
+                        <div class="ledger-title-row">
+                            <p class="ledger-header-subtitle">@LedgerTitle</p>
+                            <button type="button"
+                                    class="btn-delete-ledger"
+                                    title="Delete ledger"
+                                    aria-label="Delete ledger"
+                                    @onclick="OpenDeleteLedgerModal">
+                                <svg width="15" height="15" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                                    <path d="M3.5 5.5H16.5M8 5.5V3.5H12V5.5M6 5.5V16.5H14V5.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+                                </svg>
+                            </button>
+                        </div>
                         <div class="ledger-meta-row">
                             <span class="ledger-meta-item">
                                 <span class="ledger-meta-label">Members:</span> @Members.Count
@@ -775,6 +786,8 @@
                                step="0.01"
                                min="0"
                                class="modal-input"
+                               disabled="@(EditExpenseSplitMode == "Exact")"
+                               readonly="@(EditExpenseSplitMode == "Exact")"
                                @bind="EditExpenseTotalPaid"
                                @bind:event="oninput" />
                     </div>
@@ -799,7 +812,10 @@
 
                     <div class="modal-field">
                         <label for="expSplitModeSelect" class="modal-label">Split Mode</label>
-                        <select id="expSplitModeSelect" class="modal-select" @bind="EditExpenseSplitMode">
+                        <select id="expSplitModeSelect"
+                                class="modal-select"
+                                value="@EditExpenseSplitMode"
+                                @onchange="OnExpenseSplitModeChanged">
                             @foreach (var mode in SplitFilterOptions.Where(m => m != "All"))
                             {
                                 <option value="@mode">@mode</option>
@@ -824,19 +840,59 @@
                             {
                                 var isChecked = EditExpenseParticipants.Contains(member);
                                 var memberShare = GetExpenseMemberCalculatedShare(member);
-                                <label class="participant-row @(isChecked ? "participant-row--checked" : string.Empty)">
-                                    <span class="participant-left">
+                                <div class="participant-row @(isChecked ? "participant-row--checked" : string.Empty)">
+                                    <label class="participant-left">
                                         <input type="checkbox"
                                                checked="@isChecked"
                                                @onchange="e => ToggleExpenseParticipant(member, (bool)(e.Value ?? false))" />
                                         <span class="participant-name">@member</span>
-                                    </span>
-                                    <span class="participant-share @(isChecked ? "participant-share--active" : string.Empty)">
-                                        @FormatAmount(memberShare)
-                                    </span>
-                                </label>
+                                    </label>
+                                    @if (EditExpenseSplitMode == "Equal")
+                                    {
+                                        <span class="participant-share @(isChecked ? "participant-share--active" : string.Empty)">
+                                            @FormatAmount(memberShare)
+                                        </span>
+                                    }
+                                    else if (isChecked)
+                                    {
+                                        <span class="participant-share-input-wrap">
+                                            @if (EditExpenseSplitMode == "Exact")
+                                            {
+                                                <span class="participant-share-unit">@CurrencySymbol</span>
+                                            }
+                                            <input type="number"
+                                                   class="participant-share-input"
+                                                   min="0"
+                                                   max="@(EditExpenseSplitMode == "%" ? "100" : null)"
+                                                   step="0.01"
+                                                   aria-label="@member share"
+                                                   value="@GetExpenseCustomShareValue(member)"
+                                                   @oninput="e => OnExpenseCustomShareChanged(member, e)" />
+                                            @if (EditExpenseSplitMode == "%")
+                                            {
+                                                <span class="participant-share-unit">%</span>
+                                            }
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <span class="participant-share">
+                                            @(EditExpenseSplitMode == "%" ? "0%" : FormatAmount(0m))
+                                        </span>
+                                    }
+                                </div>
                             }
                         </div>
+                        @if (EditExpenseSplitMode == "%")
+                        {
+                            var pctSum = ActivePercentageSum;
+                            var pctRemaining = 100m - pctSum;
+                            var isPctValid = Math.Abs(pctRemaining) <= 0.01m;
+                            <div class="split-validation-bar @(isPctValid ? "split-validation-bar--valid" : "split-validation-bar--invalid")">
+                                <span>Total: @pctSum.ToString("0.##")%</span>
+                                <span>@(isPctValid ? "Balanced (100%)" : $"Remaining: {pctRemaining:0.##}%")</span>
+                            </div>
+                        }
                     </div>
                 </div>
 
@@ -1132,6 +1188,46 @@
                     </button>
                     <button type="button" class="modal-danger-btn" @onclick="ConfirmDeleteMember">
                         Yes, Remove
+                    </button>
+                </div>
+            </div>
+        </div>
+    }
+
+    <!-- Modal 6: Confirm Delete Ledger Warning Popout -->
+    @if (IsDeleteLedgerModalOpen)
+    {
+        <div class="modal-backdrop" @onclick="CloseModals" @onkeydown="HandleModalKeyDown">
+            <div class="modal-card modal-card--single modal-card--confirm"
+                 role="dialog"
+                 aria-modal="true"
+                 aria-labelledby="deleteLedgerTitle"
+                 @onclick:stopPropagation="true">
+                <button type="button" class="modal-close" aria-label="Close modal" @onclick="CloseModals">
+                    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                        <circle cx="10" cy="10" r="8.6" stroke="#ADACAC" stroke-width="1.8" />
+                        <path d="M7.2 7.2L12.8 12.8M12.8 7.2L7.2 12.8" stroke="#ADACAC" stroke-width="1.8" stroke-linecap="round" />
+                    </svg>
+                </button>
+
+                <h2 id="deleteLedgerTitle" class="modal-title modal-title--danger">Delete Ledger?</h2>
+
+                <p class="confirm-body-text">
+                    Are you sure you want to permanently delete <strong>@LedgerTitle</strong> (<code>@DisplayLedgerId</code>)?
+                    This action cannot be undone and will erase all members, expenses, subscriptions, and payment history.
+                </p>
+
+                @if (!string.IsNullOrWhiteSpace(ModalError))
+                {
+                    <p class="modal-error" role="alert">@ModalError</p>
+                }
+
+                <div class="confirm-actions">
+                    <button type="button" class="modal-cancel-btn" @onclick="CloseModals">
+                        Cancel
+                    </button>
+                    <button type="button" class="modal-danger-btn" disabled="@IsSaving" @onclick="ConfirmDeleteLedger">
+                        @(IsSaving ? "Deleting..." : "Delete Ledger")
                     </button>
                 </div>
             </div>
