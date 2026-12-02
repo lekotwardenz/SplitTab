@@ -109,14 +109,14 @@ void main() {
                                    aria-invalid="@ShowLoadError"
                                    @bind="LedgerIdInput"
                                    @bind:event="oninput" />
-                            <button type="submit" class="btn btn-icon-only" aria-label="Load ledger">
+                            <button type="submit" class="btn btn-icon-only" aria-label="Load ledger" disabled="@IsLoadingLedger">
                                 <img src="icons/arrow3.svg" alt="" class="btn-icon" />
                             </button>
                         </form>
                         @if (ShowLoadError)
                         {
                             <span class="input-error-msg" role="alert">
-                                Enter a ledger ID or paste a shared SplitTab link.
+                                @LoadErrorMessage
                             </span>
                         }
                     </div>
@@ -423,8 +423,9 @@ void main() {
                     <div class="modal-footer">
                         <button type="button"
                                 class="modal-submit-btn"
+                                disabled="@IsCreatingLedger"
                                 @onclick="SubmitNewLedger">
-                            Create new Ledger
+                            @(IsCreatingLedger ? "Creating..." : "Create new Ledger")
                         </button>
                     </div>
                 </div>

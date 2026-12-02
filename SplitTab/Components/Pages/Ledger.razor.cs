@@ -2,6 +2,8 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.JSInterop;
+using SplitTab.Models.Supabase;
+using SplitTab.Services;
 
 namespace SplitTab.Components.Pages;
 
@@ -13,28 +15,24 @@ public partial class Ledger
     [Inject]
     private NavigationManager Navigation { get; set; } = default!;
 
+    [Inject]
+    private LedgerService LedgerService { get; set; } = default!;
+
     [Parameter]
     public string LedgerId { get; set; } = string.Empty;
-
-    [SupplyParameterFromQuery(Name = "title")]
-    public string? QueryTitle { get; set; }
-
-    [SupplyParameterFromQuery(Name = "currency")]
-    public string? QueryCurrency { get; set; }
-
-    [SupplyParameterFromQuery(Name = "members")]
-    public string? QueryMembers { get; set; }
 
     // Navigation & Copy Feedback State
     private string ActiveSection { get; set; } = "Ledger";
     private bool LinkCopied { get; set; }
     private string? CopiedHandleKey { get; set; }
+    private bool IsSaving { get; set; }
 
     // Core Ledger Metadata
-    private string DisplayLedgerId { get; set; } = "ST-8492A";
-    private string LedgerTitle { get; set; } = "Weekend Roadtrip";
+    private Guid CurrentLedgerDbId { get; set; }
+    private string DisplayLedgerId { get; set; } = string.Empty;
+    private string LedgerTitle { get; set; } = string.Empty;
     private string CurrencyCode { get; set; } = "PHP";
-    private DateOnly LedgerCreatedDate { get; set; } = DateOnly.FromDateTime(DateTime.Today.AddDays(-5));
+    private DateOnly LedgerCreatedDate { get; set; } = DateOnly.FromDateTime(DateTime.Today);
     private List<string> Members { get; set; } = new();
 
     // Models
@@ -343,146 +341,85 @@ public partial class Ledger
 
     private int RemainingTransfersCount => SuggestedTransfers.Count;
 
-    protected override void OnParametersSet()
+    protected override async Task OnParametersSetAsync()
     {
-        DisplayLedgerId = string.Equals(LedgerId, "new", StringComparison.OrdinalIgnoreCase)
-            ? "ST-2026X"
-            : LedgerId;
-
-        if (!string.IsNullOrWhiteSpace(QueryTitle))
+        var workspace = await LedgerService.GetWorkspaceByCodeAsync(LedgerId);
+        if (workspace is null)
         {
-            LedgerTitle = QueryTitle;
+            Navigation.NavigateTo("/", replace: true);
+            return;
         }
 
-        if (!string.IsNullOrWhiteSpace(QueryCurrency))
-        {
-            CurrencyCode = QueryCurrency.ToUpperInvariant();
-        }
+        CurrentLedgerDbId = workspace.Ledger.Id;
+        DisplayLedgerId = workspace.Ledger.Code;
+        LedgerTitle = workspace.Ledger.Title;
+        CurrencyCode = workspace.Ledger.CurrencyCode;
+        LedgerCreatedDate = DateOnly.FromDateTime(workspace.Ledger.CreatedAt.ToLocalTime());
 
-        if (!string.IsNullOrWhiteSpace(QueryMembers) && MemberProfiles.Count == 0)
+        Members.Clear();
+        MemberProfiles.Clear();
+        MemberHandles.Clear();
+        RecordedPayments.Clear();
+
+        var memberNameById = new Dictionary<Guid, string>();
+        foreach (var member in workspace.Members)
         {
-            var parsed = QueryMembers
-                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .Distinct(StringComparer.OrdinalIgnoreCase)
+            Members.Add(member.Name);
+            memberNameById[member.Id] = member.Name;
+            MemberProfiles.Add(new MemberProfileItem
+            {
+                Id = member.Id,
+                Name = member.Name,
+                DateJoined = member.JoinedAt,
+                AvatarDataUrl = member.AvatarUrl
+            });
+
+            MemberHandles[member.Name] = workspace.Handles
+                .Where(h => h.MemberId == member.Id)
+                .Select(h => new PaymentHandle(h.PlatformLabel, h.HandleValue))
                 .ToList();
-
-            if (parsed.Count >= 2)
-            {
-                Members = parsed;
-            }
         }
 
-        if (Members.Count == 0 && MemberProfiles.Count == 0)
+        Expenses = workspace.Expenses.Select(e => new OneOffExpenseItem
         {
-            Members = new List<string> { "Alex Rivera", "Sam Santos", "Jamie Cruz", "Taylor Lim" };
+            Id = e.Id,
+            Description = e.Description,
+            TotalPaid = e.TotalPaid,
+            PaidBy = memberNameById.GetValueOrDefault(e.PaidByMemberId, string.Empty),
+            Date = e.ExpenseDate,
+            Note = e.Note,
+            SplitMode = e.SplitMode,
+            Participants = e.ParticipantMemberIds
+                .Where(memberNameById.ContainsKey)
+                .Select(id => memberNameById[id])
+                .ToList()
+        }).ToList();
+
+        Subscriptions = workspace.Subscriptions.Select(s => new RecurringSubscriptionItem
+        {
+            Id = s.Id,
+            ServiceName = s.ServiceName,
+            PerCycleAmount = s.PerCycleAmount,
+            PaidBy = memberNameById.GetValueOrDefault(s.PaidByMemberId, string.Empty),
+            BillingCadence = s.BillingCadence,
+            DateStarted = s.DateStarted,
+            CyclesElapsed = s.CyclesElapsed,
+            IsPaused = s.IsPaused,
+            Participants = s.ParticipantMemberIds
+                .Where(memberNameById.ContainsKey)
+                .Select(id => memberNameById[id])
+                .ToList()
+        }).ToList();
+
+        foreach (var payment in workspace.RecordedPayments)
+        {
+            RecordedPayments.Add(new RecordedPayment(
+                payment.Id,
+                memberNameById.GetValueOrDefault(payment.FromMemberId, string.Empty),
+                memberNameById.GetValueOrDefault(payment.ToMemberId, string.Empty),
+                payment.Amount,
+                payment.PaidAt.ToLocalTime()));
         }
-
-        SyncMemberProfiles();
-        SeedHandlesForMembers();
-
-        if (Expenses.Count == 0 && Subscriptions.Count == 0)
-        {
-            SeedSampleData();
-        }
-    }
-
-    private void SyncMemberProfiles()
-    {
-        for (int i = 0; i < Members.Count; i++)
-        {
-            var memberName = Members[i];
-            if (!MemberProfiles.Any(p => string.Equals(p.Name, memberName, StringComparison.OrdinalIgnoreCase)))
-            {
-                MemberProfiles.Add(new MemberProfileItem
-                {
-                    Name = memberName,
-                    DateJoined = DateOnly.FromDateTime(DateTime.Today.AddDays(-(Members.Count - i + 2)))
-                });
-            }
-        }
-    }
-
-    private void SeedHandlesForMembers()
-    {
-        foreach (var member in Members)
-        {
-            if (!MemberHandles.ContainsKey(member))
-            {
-                var slug = member.ToLowerInvariant().Replace(" ", ".");
-                MemberHandles[member] = new List<PaymentHandle>
-                {
-                    new("GCash", "0917-555-0194"),
-                    new("Maya", $"@{slug}")
-                };
-            }
-        }
-    }
-
-    private void SeedSampleData()
-    {
-        var m0 = Members[0];
-        var m1 = Members[1];
-        var m2 = Members.Count > 2 ? Members[2] : m0;
-
-        Expenses = new List<OneOffExpenseItem>
-        {
-            new()
-            {
-                Description = "Airbnb Villa Accommodation",
-                TotalPaid = 8400m,
-                PaidBy = m0,
-                Date = DateOnly.FromDateTime(DateTime.Today.AddDays(-3)),
-                Note = "2 nights stay including cleaning fee",
-                SplitMode = "Equal",
-                Participants = new List<string>(Members)
-            },
-            new()
-            {
-                Description = "Seafood Dinner & Drinks",
-                TotalPaid = 2750m,
-                PaidBy = m1,
-                Date = DateOnly.FromDateTime(DateTime.Today.AddDays(-2)),
-                Note = "Excluded member who arrived late",
-                SplitMode = "Exact",
-                Participants = Members.Take(Math.Max(2, Members.Count - 1)).ToList()
-            },
-            new()
-            {
-                Description = "Van Rental & Toll Fees",
-                TotalPaid = 3200m,
-                PaidBy = m2,
-                Date = DateOnly.FromDateTime(DateTime.Today.AddDays(-1)),
-                Note = string.Empty,
-                SplitMode = "%",
-                Participants = new List<string>(Members)
-            }
-        };
-
-        Subscriptions = new List<RecurringSubscriptionItem>
-        {
-            new()
-            {
-                ServiceName = "Spotify Family Plan",
-                PerCycleAmount = 239m,
-                PaidBy = m0,
-                BillingCadence = "Month",
-                DateStarted = DateOnly.FromDateTime(DateTime.Today.AddMonths(-2)),
-                CyclesElapsed = 2,
-                IsPaused = false,
-                Participants = new List<string>(Members)
-            },
-            new()
-            {
-                ServiceName = "Cloud Storage 2TB",
-                PerCycleAmount = 499m,
-                PaidBy = m1,
-                BillingCadence = "Month",
-                DateStarted = DateOnly.FromDateTime(DateTime.Today.AddMonths(-1)),
-                CyclesElapsed = 1,
-                IsPaused = false,
-                Participants = new List<string>(Members)
-            }
-        };
     }
 
     private List<PaymentHandle> GetMemberHandles(string member) =>
@@ -528,19 +465,56 @@ public partial class Ledger
         }
     }
 
-    private void MarkTransferPaid(TransferSuggestion transfer)
+    private Guid? FindMemberId(string memberName) =>
+        MemberProfiles.FirstOrDefault(p => string.Equals(p.Name, memberName, StringComparison.OrdinalIgnoreCase))?.Id;
+
+    private async Task MarkTransferPaid(TransferSuggestion transfer)
     {
-        RecordedPayments.Add(new RecordedPayment(
-            Guid.NewGuid(),
-            transfer.FromMember,
-            transfer.ToMember,
-            transfer.Amount,
-            DateTime.Now));
+        if (IsSaving) return;
+
+        var fromId = FindMemberId(transfer.FromMember);
+        var toId = FindMemberId(transfer.ToMember);
+        if (fromId is null || toId is null) return;
+
+        IsSaving = true;
+        try
+        {
+            var created = await LedgerService.RecordPaymentAsync(new RecordedPaymentRecord
+            {
+                Id = Guid.NewGuid(),
+                LedgerId = CurrentLedgerDbId,
+                FromMemberId = fromId.Value,
+                ToMemberId = toId.Value,
+                Amount = transfer.Amount,
+                PaidAt = DateTime.UtcNow
+            });
+
+            RecordedPayments.Add(new RecordedPayment(
+                created.Id,
+                transfer.FromMember,
+                transfer.ToMember,
+                created.Amount,
+                created.PaidAt.ToLocalTime()));
+        }
+        finally
+        {
+            IsSaving = false;
+        }
     }
 
-    private void RemoveRecordedPayment(Guid id)
+    private async Task RemoveRecordedPayment(Guid id)
     {
-        RecordedPayments.RemoveAll(p => p.Id == id);
+        if (IsSaving) return;
+        IsSaving = true;
+        try
+        {
+            await LedgerService.DeleteRecordedPaymentAsync(id);
+            RecordedPayments.RemoveAll(p => p.Id == id);
+        }
+        finally
+        {
+            IsSaving = false;
+        }
     }
 
     // =========================================
@@ -549,14 +523,10 @@ public partial class Ledger
     private async Task HandleAvatarUploadAsync(MemberProfileItem profile, InputFileChangeEventArgs e)
     {
         var file = e.File;
-        if (file is null) return;
+        if (file is null || CurrentLedgerDbId == Guid.Empty) return;
 
-        const long maxFileSize = 2 * 1024 * 1024; // 2 MB limit
-        await using var stream = file.OpenReadStream(maxFileSize);
-        using var ms = new MemoryStream();
-        await stream.CopyToAsync(ms);
-        var base64 = Convert.ToBase64String(ms.ToArray());
-        profile.AvatarDataUrl = $"data:{file.ContentType};base64,{base64}";
+        var publicUrl = await LedgerService.UploadMemberAvatarAsync(CurrentLedgerDbId, profile.Id, file);
+        profile.AvatarDataUrl = publicUrl;
     }
 
     private void OpenAddMemberModal()
@@ -603,8 +573,10 @@ public partial class Ledger
         }
     }
 
-    private void SaveMemberForm()
+    private async Task SaveMemberForm()
     {
+        if (IsSaving) return;
+
         var trimmedName = MemberFormName.Trim();
         if (string.IsNullOrWhiteSpace(trimmedName))
         {
@@ -617,90 +589,136 @@ public partial class Ledger
             .Select(h => new PaymentHandle(h.Label.Trim(), h.Value.Trim()))
             .ToList();
 
-        if (IsAddingNewMember)
+        IsSaving = true;
+        try
         {
-            if (Members.Any(m => string.Equals(m, trimmedName, StringComparison.OrdinalIgnoreCase)))
+            if (IsAddingNewMember)
             {
-                ModalError = "A member with that name already exists.";
-                return;
-            }
-
-            Members.Add(trimmedName);
-            MemberProfiles.Add(new MemberProfileItem
-            {
-                Name = trimmedName,
-                DateJoined = DateOnly.FromDateTime(DateTime.Today)
-            });
-            MemberHandles[trimmedName] = cleanedHandles;
-        }
-        else
-        {
-            var profile = MemberProfiles.FirstOrDefault(p => p.Id == EditingMemberId);
-            if (profile is null)
-            {
-                CloseModals();
-                return;
-            }
-
-            var oldName = profile.Name;
-            if (!string.Equals(oldName, trimmedName, StringComparison.OrdinalIgnoreCase) &&
-                Members.Any(m => string.Equals(m, trimmedName, StringComparison.OrdinalIgnoreCase)))
-            {
-                ModalError = "Another member already uses that name.";
-                return;
-            }
-
-            // Rename across Members list, expenses, subscriptions, and handles
-            for (int i = 0; i < Members.Count; i++)
-            {
-                if (string.Equals(Members[i], oldName, StringComparison.OrdinalIgnoreCase))
+                if (Members.Any(m => string.Equals(m, trimmedName, StringComparison.OrdinalIgnoreCase)))
                 {
-                    Members[i] = trimmedName;
-                }
-            }
-
-            foreach (var exp in Expenses)
-            {
-                if (string.Equals(exp.PaidBy, oldName, StringComparison.OrdinalIgnoreCase))
-                {
-                    exp.PaidBy = trimmedName;
+                    ModalError = "A member with that name already exists.";
+                    return;
                 }
 
-                for (int i = 0; i < exp.Participants.Count; i++)
+                var (createdMember, createdHandles) = await LedgerService.AddMemberAsync(
+                    CurrentLedgerDbId,
+                    trimmedName,
+                    cleanedHandles.Select(h => (h.Label, h.Value)));
+
+                Members.Add(createdMember.Name);
+                MemberProfiles.Add(new MemberProfileItem
                 {
-                    if (string.Equals(exp.Participants[i], oldName, StringComparison.OrdinalIgnoreCase))
+                    Id = createdMember.Id,
+                    Name = createdMember.Name,
+                    DateJoined = createdMember.JoinedAt,
+                    AvatarDataUrl = createdMember.AvatarUrl
+                });
+                MemberHandles[createdMember.Name] = createdHandles
+                    .Select(h => new PaymentHandle(h.PlatformLabel, h.HandleValue))
+                    .ToList();
+            }
+            else
+            {
+                var profile = MemberProfiles.FirstOrDefault(p => p.Id == EditingMemberId);
+                if (profile is null)
+                {
+                    CloseModals();
+                    return;
+                }
+
+                var oldName = profile.Name;
+                if (!string.Equals(oldName, trimmedName, StringComparison.OrdinalIgnoreCase) &&
+                    Members.Any(m => string.Equals(m, trimmedName, StringComparison.OrdinalIgnoreCase)))
+                {
+                    ModalError = "Another member already uses that name.";
+                    return;
+                }
+
+                var updatedHandles = await LedgerService.UpdateMemberAsync(
+                    new LedgerMemberRecord
                     {
-                        exp.Participants[i] = trimmedName;
+                        Id = profile.Id,
+                        LedgerId = CurrentLedgerDbId,
+                        Name = trimmedName,
+                        AvatarUrl = profile.AvatarDataUrl,
+                        JoinedAt = profile.DateJoined
+                    },
+                    cleanedHandles.Select(h => (h.Label, h.Value)));
+
+                // Rename across Members list, expenses, subscriptions, recorded payments, and handles
+                for (int i = 0; i < Members.Count; i++)
+                {
+                    if (string.Equals(Members[i], oldName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        Members[i] = trimmedName;
                     }
                 }
-            }
 
-            foreach (var sub in Subscriptions)
-            {
-                if (string.Equals(sub.PaidBy, oldName, StringComparison.OrdinalIgnoreCase))
+                foreach (var exp in Expenses)
                 {
-                    sub.PaidBy = trimmedName;
-                }
-
-                for (int i = 0; i < sub.Participants.Count; i++)
-                {
-                    if (string.Equals(sub.Participants[i], oldName, StringComparison.OrdinalIgnoreCase))
+                    if (string.Equals(exp.PaidBy, oldName, StringComparison.OrdinalIgnoreCase))
                     {
-                        sub.Participants[i] = trimmedName;
+                        exp.PaidBy = trimmedName;
+                    }
+
+                    for (int i = 0; i < exp.Participants.Count; i++)
+                    {
+                        if (string.Equals(exp.Participants[i], oldName, StringComparison.OrdinalIgnoreCase))
+                        {
+                            exp.Participants[i] = trimmedName;
+                        }
                     }
                 }
+
+                foreach (var sub in Subscriptions)
+                {
+                    if (string.Equals(sub.PaidBy, oldName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        sub.PaidBy = trimmedName;
+                    }
+
+                    for (int i = 0; i < sub.Participants.Count; i++)
+                    {
+                        if (string.Equals(sub.Participants[i], oldName, StringComparison.OrdinalIgnoreCase))
+                        {
+                            sub.Participants[i] = trimmedName;
+                        }
+                    }
+                }
+
+                for (int i = 0; i < RecordedPayments.Count; i++)
+                {
+                    var p = RecordedPayments[i];
+                    var newFrom = string.Equals(p.FromMember, oldName, StringComparison.OrdinalIgnoreCase) ? trimmedName : p.FromMember;
+                    var newTo = string.Equals(p.ToMember, oldName, StringComparison.OrdinalIgnoreCase) ? trimmedName : p.ToMember;
+                    if (!string.Equals(newFrom, p.FromMember, StringComparison.Ordinal) ||
+                        !string.Equals(newTo, p.ToMember, StringComparison.Ordinal))
+                    {
+                        RecordedPayments[i] = p with { FromMember = newFrom, ToMember = newTo };
+                    }
+                }
+
+                if (!string.Equals(oldName, trimmedName, StringComparison.OrdinalIgnoreCase))
+                {
+                    MemberHandles.Remove(oldName);
+                }
+
+                profile.Name = trimmedName;
+                MemberHandles[trimmedName] = updatedHandles
+                    .Select(h => new PaymentHandle(h.PlatformLabel, h.HandleValue))
+                    .ToList();
             }
 
-            if (!string.Equals(oldName, trimmedName, StringComparison.OrdinalIgnoreCase))
-            {
-                MemberHandles.Remove(oldName);
-            }
-
-            profile.Name = trimmedName;
-            MemberHandles[trimmedName] = cleanedHandles;
+            CloseModals();
         }
-
-        CloseModals();
+        catch (Exception)
+        {
+            ModalError = "Unable to save member changes. Please try again.";
+        }
+        finally
+        {
+            IsSaving = false;
+        }
     }
 
     private void OpenDeleteMemberModal(MemberProfileItem profile)
@@ -710,8 +728,10 @@ public partial class Ledger
         IsDeleteMemberModalOpen = true;
     }
 
-    private void ConfirmDeleteMember()
+    private async Task ConfirmDeleteMember()
     {
+        if (IsSaving) return;
+
         if (MemberPendingDeletion is null)
         {
             CloseModals();
@@ -724,22 +744,36 @@ public partial class Ledger
             return;
         }
 
-        var targetName = MemberPendingDeletion.Name;
-        Members.RemoveAll(m => string.Equals(m, targetName, StringComparison.OrdinalIgnoreCase));
-        MemberProfiles.RemoveAll(p => p.Id == MemberPendingDeletion.Id);
-        MemberHandles.Remove(targetName);
-
-        foreach (var exp in Expenses)
+        IsSaving = true;
+        try
         {
-            exp.Participants.RemoveAll(p => string.Equals(p, targetName, StringComparison.OrdinalIgnoreCase));
-        }
+            await LedgerService.DeleteMemberAsync(CurrentLedgerDbId, MemberPendingDeletion.Id);
 
-        foreach (var sub in Subscriptions)
+            var targetName = MemberPendingDeletion.Name;
+            Members.RemoveAll(m => string.Equals(m, targetName, StringComparison.OrdinalIgnoreCase));
+            MemberProfiles.RemoveAll(p => p.Id == MemberPendingDeletion.Id);
+            MemberHandles.Remove(targetName);
+
+            foreach (var exp in Expenses)
+            {
+                exp.Participants.RemoveAll(p => string.Equals(p, targetName, StringComparison.OrdinalIgnoreCase));
+            }
+
+            foreach (var sub in Subscriptions)
+            {
+                sub.Participants.RemoveAll(p => string.Equals(p, targetName, StringComparison.OrdinalIgnoreCase));
+            }
+
+            CloseModals();
+        }
+        catch (Exception)
         {
-            sub.Participants.RemoveAll(p => string.Equals(p, targetName, StringComparison.OrdinalIgnoreCase));
+            ModalError = "Unable to remove member. Please try again.";
         }
-
-        CloseModals();
+        finally
+        {
+            IsSaving = false;
+        }
     }
 
     // Record Payment Modal
@@ -752,8 +786,10 @@ public partial class Ledger
         IsRecordPaymentModalOpen = true;
     }
 
-    private void SaveRecordedPayment()
+    private async Task SaveRecordedPayment()
     {
+        if (IsSaving) return;
+
         if (string.Equals(PaymentFromMember, PaymentToMember, StringComparison.OrdinalIgnoreCase))
         {
             ModalError = "Payer and recipient must be different members.";
@@ -766,13 +802,44 @@ public partial class Ledger
             return;
         }
 
-        RecordedPayments.Add(new RecordedPayment(
-            Guid.NewGuid(),
-            PaymentFromMember,
-            PaymentToMember,
-            Math.Round(PaymentAmount, 2),
-            DateTime.Now));
-        CloseModals();
+        var fromId = FindMemberId(PaymentFromMember);
+        var toId = FindMemberId(PaymentToMember);
+        if (fromId is null || toId is null)
+        {
+            ModalError = "Select valid payer and recipient members.";
+            return;
+        }
+
+        IsSaving = true;
+        try
+        {
+            var amount = Math.Round(PaymentAmount, 2);
+            var created = await LedgerService.RecordPaymentAsync(new RecordedPaymentRecord
+            {
+                Id = Guid.NewGuid(),
+                LedgerId = CurrentLedgerDbId,
+                FromMemberId = fromId.Value,
+                ToMemberId = toId.Value,
+                Amount = amount,
+                PaidAt = DateTime.UtcNow
+            });
+
+            RecordedPayments.Add(new RecordedPayment(
+                created.Id,
+                PaymentFromMember,
+                PaymentToMember,
+                created.Amount,
+                created.PaidAt.ToLocalTime()));
+            CloseModals();
+        }
+        catch (Exception)
+        {
+            ModalError = "Unable to record payment. Please try again.";
+        }
+        finally
+        {
+            IsSaving = false;
+        }
     }
 
     // Edit One-Off Expense Modal
@@ -812,8 +879,10 @@ public partial class Ledger
         return Math.Round(EditExpenseTotalPaid / EditExpenseParticipants.Count, 2);
     }
 
-    private void SaveExpenseEdit()
+    private async Task SaveExpenseEdit()
     {
+        if (IsSaving) return;
+
         if (string.IsNullOrWhiteSpace(EditExpenseDescription))
         {
             ModalError = "Description is required.";
@@ -832,24 +901,75 @@ public partial class Ledger
             return;
         }
 
-        var target = Expenses.FirstOrDefault(e => e.Id == EditingExpenseId);
-        if (target is not null)
+        var paidById = FindMemberId(EditExpensePaidBy);
+        if (paidById is null)
         {
-            target.Description = EditExpenseDescription.Trim();
-            target.TotalPaid = Math.Round(EditExpenseTotalPaid, 2);
-            target.PaidBy = EditExpensePaidBy;
-            target.Date = EditExpenseDate;
-            target.Note = EditExpenseNote.Trim();
-            target.SplitMode = EditExpenseSplitMode;
-            target.Participants = Members.Where(m => EditExpenseParticipants.Contains(m)).ToList();
+            ModalError = "Select a valid member who paid.";
+            return;
         }
 
-        CloseModals();
+        var participantNames = Members.Where(m => EditExpenseParticipants.Contains(m)).ToList();
+        var participantIds = participantNames
+            .Select(FindMemberId)
+            .Where(id => id.HasValue)
+            .Select(id => id!.Value)
+            .ToList();
+
+        IsSaving = true;
+        try
+        {
+            var record = new OneOffExpenseRecord
+            {
+                Id = EditingExpenseId,
+                LedgerId = CurrentLedgerDbId,
+                PaidByMemberId = paidById.Value,
+                Description = EditExpenseDescription.Trim(),
+                TotalPaid = Math.Round(EditExpenseTotalPaid, 2),
+                ExpenseDate = EditExpenseDate,
+                Note = EditExpenseNote.Trim(),
+                SplitMode = EditExpenseSplitMode,
+                ParticipantMemberIds = participantIds
+            };
+
+            await LedgerService.UpdateExpenseAsync(record);
+
+            var target = Expenses.FirstOrDefault(e => e.Id == EditingExpenseId);
+            if (target is not null)
+            {
+                target.Description = record.Description;
+                target.TotalPaid = record.TotalPaid;
+                target.PaidBy = EditExpensePaidBy;
+                target.Date = record.ExpenseDate;
+                target.Note = record.Note;
+                target.SplitMode = record.SplitMode;
+                target.Participants = participantNames;
+            }
+
+            CloseModals();
+        }
+        catch (Exception)
+        {
+            ModalError = "Unable to save expense changes. Please try again.";
+        }
+        finally
+        {
+            IsSaving = false;
+        }
     }
 
-    private void RemoveExpense(Guid id)
+    private async Task RemoveExpense(Guid id)
     {
-        Expenses.RemoveAll(e => e.Id == id);
+        if (IsSaving) return;
+        IsSaving = true;
+        try
+        {
+            await LedgerService.DeleteExpenseAsync(id);
+            Expenses.RemoveAll(e => e.Id == id);
+        }
+        finally
+        {
+            IsSaving = false;
+        }
     }
 
     // Edit Recurring Subscription Modal
@@ -889,8 +1009,10 @@ public partial class Ledger
         return Math.Round(EditSubPerCycleAmount / EditSubParticipants.Count, 2);
     }
 
-    private void SaveSubscriptionEdit()
+    private async Task SaveSubscriptionEdit()
     {
+        if (IsSaving) return;
+
         if (string.IsNullOrWhiteSpace(EditSubServiceName))
         {
             ModalError = "Service Name is required.";
@@ -909,28 +1031,94 @@ public partial class Ledger
             return;
         }
 
-        var target = Subscriptions.FirstOrDefault(s => s.Id == EditingSubId);
-        if (target is not null)
+        var paidById = FindMemberId(EditSubPaidBy);
+        if (paidById is null)
         {
-            target.ServiceName = EditSubServiceName.Trim();
-            target.PerCycleAmount = Math.Round(EditSubPerCycleAmount, 2);
-            target.PaidBy = EditSubPaidBy;
-            target.BillingCadence = EditSubCadence;
-            target.DateStarted = EditSubDateStarted;
-            target.Participants = Members.Where(m => EditSubParticipants.Contains(m)).ToList();
+            ModalError = "Select a valid member who paid.";
+            return;
         }
 
-        CloseModals();
+        var participantNames = Members.Where(m => EditSubParticipants.Contains(m)).ToList();
+        var participantIds = participantNames
+            .Select(FindMemberId)
+            .Where(id => id.HasValue)
+            .Select(id => id!.Value)
+            .ToList();
+
+        var target = Subscriptions.FirstOrDefault(s => s.Id == EditingSubId);
+        if (target is null)
+        {
+            CloseModals();
+            return;
+        }
+
+        IsSaving = true;
+        try
+        {
+            var record = new RecurringSubscriptionRecord
+            {
+                Id = EditingSubId,
+                LedgerId = CurrentLedgerDbId,
+                PaidByMemberId = paidById.Value,
+                ServiceName = EditSubServiceName.Trim(),
+                PerCycleAmount = Math.Round(EditSubPerCycleAmount, 2),
+                BillingCadence = EditSubCadence,
+                DateStarted = EditSubDateStarted,
+                CyclesElapsed = target.CyclesElapsed,
+                IsPaused = target.IsPaused,
+                ParticipantMemberIds = participantIds
+            };
+
+            await LedgerService.UpdateSubscriptionAsync(record);
+
+            target.ServiceName = record.ServiceName;
+            target.PerCycleAmount = record.PerCycleAmount;
+            target.PaidBy = EditSubPaidBy;
+            target.BillingCadence = record.BillingCadence;
+            target.DateStarted = record.DateStarted;
+            target.Participants = participantNames;
+
+            CloseModals();
+        }
+        catch (Exception)
+        {
+            ModalError = "Unable to save subscription changes. Please try again.";
+        }
+        finally
+        {
+            IsSaving = false;
+        }
     }
 
-    private void ToggleSubscriptionPause(RecurringSubscriptionItem sub)
+    private async Task ToggleSubscriptionPause(RecurringSubscriptionItem sub)
     {
-        sub.IsPaused = !sub.IsPaused;
+        if (IsSaving) return;
+        IsSaving = true;
+        try
+        {
+            var nextPaused = !sub.IsPaused;
+            await LedgerService.ToggleSubscriptionPauseAsync(sub.Id, nextPaused);
+            sub.IsPaused = nextPaused;
+        }
+        finally
+        {
+            IsSaving = false;
+        }
     }
 
-    private void RemoveSubscription(Guid id)
+    private async Task RemoveSubscription(Guid id)
     {
-        Subscriptions.RemoveAll(s => s.Id == id);
+        if (IsSaving) return;
+        IsSaving = true;
+        try
+        {
+            await LedgerService.DeleteSubscriptionAsync(id);
+            Subscriptions.RemoveAll(s => s.Id == id);
+        }
+        finally
+        {
+            IsSaving = false;
+        }
     }
 
     private void CloseModals()

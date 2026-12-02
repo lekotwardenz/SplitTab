@@ -1,10 +1,28 @@
 using SplitTab.Components;
+using SplitTab.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
+
+builder.Services.AddScoped(sp =>
+{
+    var config = sp.GetRequiredService<IConfiguration>();
+    var url = config["Supabase:Url"]
+        ?? throw new InvalidOperationException("Supabase:Url is not configured.");
+    var anonKey = config["Supabase:AnonKey"]
+        ?? throw new InvalidOperationException("Supabase:AnonKey is not configured.");
+
+    return new Supabase.Client(url, anonKey, new Supabase.SupabaseOptions
+    {
+        AutoRefreshToken = true,
+        AutoConnectRealtime = false
+    });
+});
+
+builder.Services.AddScoped<LedgerService>();
 
 var app = builder.Build();
 

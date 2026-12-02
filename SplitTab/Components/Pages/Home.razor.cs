@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.JSInterop;
+using SplitTab.Services;
 
 namespace SplitTab.Components.Pages;
 
@@ -11,6 +12,9 @@ public partial class Home
 
     [Inject]
     private NavigationManager Navigation { get; set; } = default!;
+
+    [Inject]
+    private LedgerService LedgerService { get; set; } = default!;
 
     private string _ledgerIdInput = string.Empty;
     private string LedgerIdInput
@@ -27,6 +31,9 @@ public partial class Home
     }
 
     private bool ShowLoadError { get; set; }
+    private string LoadErrorMessage { get; set; } = "Enter a ledger ID or paste a shared SplitTab link.";
+    private bool IsLoadingLedger { get; set; }
+    private bool IsCreatingLedger { get; set; }
 
     // Create Ledger Modal State
     private bool IsCreateModalOpen { get; set; }
@@ -114,25 +121,41 @@ public partial class Home
         }
     }
 
-    private void LoadExistingLedger()
+    private async Task LoadExistingLedger()
     {
-        var raw = LedgerIdInput.Trim();
-        if (string.IsNullOrWhiteSpace(raw))
+        if (IsLoadingLedger) return;
+
+        var extractedCode = LedgerService.ExtractLedgerCode(LedgerIdInput);
+        if (string.IsNullOrWhiteSpace(extractedCode))
         {
+            LoadErrorMessage = "Enter a ledger ID or paste a shared SplitTab link.";
             ShowLoadError = true;
             return;
         }
 
-        // Extract trailing segment if a full ledger URL was pasted
-        var extractedId = raw.TrimEnd('/');
-        var lastSlashIndex = extractedId.LastIndexOf('/');
-        if (lastSlashIndex >= 0 && lastSlashIndex < extractedId.Length - 1)
-        {
-            extractedId = extractedId[(lastSlashIndex + 1)..];
-        }
-
+        IsLoadingLedger = true;
         ShowLoadError = false;
-        Navigation.NavigateTo($"/ledger/{Uri.EscapeDataString(extractedId)}");
+        try
+        {
+            var ledger = await LedgerService.GetLedgerByCodeAsync(extractedCode);
+            if (ledger is null)
+            {
+                LoadErrorMessage = $"No ledger found with ID \"{extractedCode}\".";
+                ShowLoadError = true;
+                return;
+            }
+
+            Navigation.NavigateTo($"/ledger/{Uri.EscapeDataString(ledger.Code)}");
+        }
+        catch (Exception)
+        {
+            LoadErrorMessage = "Unable to reach the ledger service. Please try again.";
+            ShowLoadError = true;
+        }
+        finally
+        {
+            IsLoadingLedger = false;
+        }
     }
 
     private void OpenCreateModal()
@@ -188,8 +211,10 @@ public partial class Home
         CreateModalError = string.Empty;
     }
 
-    private void SubmitNewLedger()
+    private async Task SubmitNewLedger()
     {
+        if (IsCreatingLedger) return;
+
         if (!string.IsNullOrWhiteSpace(NewMemberName))
         {
             AddMember();
@@ -207,10 +232,21 @@ public partial class Home
             return;
         }
 
-        var encodedTitle = Uri.EscapeDataString(NewLedgerTitle.Trim());
-        var encodedMembers = Uri.EscapeDataString(string.Join(",", Members));
-        IsCreateModalOpen = false;
-
-        Navigation.NavigateTo($"/ledger/new?title={encodedTitle}&currency={SelectedCurrency}&members={encodedMembers}");
+        IsCreatingLedger = true;
+        CreateModalError = string.Empty;
+        try
+        {
+            var created = await LedgerService.CreateLedgerAsync(NewLedgerTitle, SelectedCurrency, Members);
+            IsCreateModalOpen = false;
+            Navigation.NavigateTo($"/ledger/{Uri.EscapeDataString(created.Code)}");
+        }
+        catch (Exception)
+        {
+            CreateModalError = "Unable to create ledger right now. Please try again.";
+        }
+        finally
+        {
+            IsCreatingLedger = false;
+        }
     }
 }
