@@ -360,7 +360,7 @@ public class LedgerService
     {
         await EnsureInitializedAsync();
 
-        const long maxFileSize = 2 * 1024 * 1024; // 2 MB limit
+        const long maxFileSize = 5 * 1024 * 1024; // 5 MB limit
         await using var stream = file.OpenReadStream(maxFileSize);
         using var ms = new MemoryStream();
         await stream.CopyToAsync(ms);
@@ -373,21 +373,33 @@ public class LedgerService
             {
                 "image/jpeg" => ".jpg",
                 "image/webp" => ".webp",
-                "image/gif" => ".gif",
+                "image/png" => ".png",
                 _ => ".png"
             };
         }
 
-        var storagePath = $"{ledgerId}/{memberId}/{Guid.NewGuid():N}{ext.ToLowerInvariant()}";
+        var normalizedExt = ext.ToLowerInvariant();
+        var contentType = !string.IsNullOrWhiteSpace(file.ContentType)
+            ? file.ContentType
+            : normalizedExt switch
+            {
+                ".jpg" or ".jpeg" => "image/jpeg",
+                ".webp" => "image/webp",
+                _ => "image/png"
+            };
+
+        var storagePath = $"{ledgerId}/{memberId}/{Guid.NewGuid():N}{normalizedExt}";
         var bucket = _supabase.Storage.From(ProfilePhotosBucket);
 
         await bucket.Upload(bytes, storagePath, new Supabase.Storage.FileOptions
         {
-            ContentType = string.IsNullOrWhiteSpace(file.ContentType) ? "image/png" : file.ContentType,
+            ContentType = contentType,
             Upsert = true
         });
 
-        var publicUrl = bucket.GetPublicUrl(storagePath);
+        var basePublicUrl = bucket.GetPublicUrl(storagePath);
+        var separator = basePublicUrl.Contains('?') ? '&' : '?';
+        var publicUrl = $"{basePublicUrl}{separator}t={DateTimeOffset.UtcNow.ToUnixTimeSeconds()}";
 
         await _supabase
             .From<LedgerMemberRecord>()

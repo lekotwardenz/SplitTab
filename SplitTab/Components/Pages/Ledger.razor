@@ -98,7 +98,7 @@
                                 <rect x="7" y="7" width="10" height="10" rx="2" stroke="currentColor" stroke-width="1.7" />
                                 <path d="M13 7V5C13 3.89543 12.1046 3 11 3H5C3.89543 3 3 3.89543 3 5V11C3 12.1046 3.89543 13 5 13H7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
                             </svg>
-                            <span>@(LinkCopied ? "Copied link" : "Copy ledger link")</span>
+                            <span>@(LinkCopied ? "Copied!" : "Copy ledger link")</span>
                         </button>
                     </div>
                 </header>
@@ -272,6 +272,9 @@
                                     @mode
                                 </button>
                             }
+                            <button type="button" class="btn-record-payment" @onclick="OpenAddExpenseModal">
+                                + Add Expense
+                            </button>
                         </div>
                     </div>
 
@@ -336,9 +339,15 @@
 
                 <!-- Part 5: Recurring Subscriptions -->
                 <section class="ledger-card" aria-label="Recurring subscriptions">
-                    <div class="panel-header">
-                        <h2 class="panel-title">Recurring Subscriptions</h2>
-                        <p class="panel-subtitle">Automated billing cycles shared across the group</p>
+                    <div class="panel-header panel-header--spread">
+                        <div>
+                            <h2 class="panel-title">Recurring Subscriptions</h2>
+                            <p class="panel-subtitle">Automated billing cycles shared across the group</p>
+                        </div>
+
+                        <button type="button" class="btn-record-payment" @onclick="OpenAddSubscriptionModal">
+                            + Add Subscription
+                        </button>
                     </div>
 
                     <div class="items-list">
@@ -489,6 +498,11 @@
                         </div>
                     </div>
 
+                    @if (!string.IsNullOrWhiteSpace(MemberUploadError))
+                    {
+                        <p class="modal-error" role="alert">@MemberUploadError</p>
+                    }
+
                     <div class="members-grid">
                         @foreach (var profile in FilteredMemberProfiles)
                         {
@@ -520,7 +534,7 @@
                                 <!-- Circular Avatar with Hover Upload Trigger -->
                                 <label class="member-avatar-circle" title="Click to upload profile photo for @profile.Name">
                                     <InputFile class="avatar-file-input"
-                                               accept="image/*"
+                                               accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
                                                OnChange="e => HandleAvatarUploadAsync(profile, e)" />
 
                                     @if (!string.IsNullOrWhiteSpace(profile.AvatarDataUrl))
@@ -717,8 +731,9 @@
     <!-- Floating Circular Receipt Button (Constant Across Ledger, Members, History) -->
     <button type="button"
             class="fab-receipt-btn"
-            aria-label="Receipt"
-            title="Receipt">
+            aria-label="Add Expense"
+            title="Add Expense"
+            @onclick="OpenAddExpenseModal">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <path d="M6 3.5H18V20.5L15 18.7L12 20.5L9 18.7L6 20.5V3.5Z" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" />
             <path d="M9 8.5H15M9 12.5H13" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" />
@@ -741,7 +756,7 @@
                     </svg>
                 </button>
 
-                <h2 id="editExpenseTitle" class="modal-title">Edit One-Off Expense</h2>
+                <h2 id="editExpenseTitle" class="modal-title">@(IsAddingNewExpense ? "Add One-Off Expense" : "Edit One-Off Expense")</h2>
 
                 <div class="modal-form-grid">
                     <div class="modal-field modal-field--full">
@@ -785,7 +800,7 @@
                     <div class="modal-field">
                         <label for="expSplitModeSelect" class="modal-label">Split Mode</label>
                         <select id="expSplitModeSelect" class="modal-select" @bind="EditExpenseSplitMode">
-                            @foreach (var mode in SplitFilterOptions)
+                            @foreach (var mode in SplitFilterOptions.Where(m => m != "All"))
                             {
                                 <option value="@mode">@mode</option>
                             }
@@ -855,7 +870,7 @@
                     </svg>
                 </button>
 
-                <h2 id="editSubTitle" class="modal-title">Edit Recurring Subscription</h2>
+                <h2 id="editSubTitle" class="modal-title">@(IsAddingNewSub ? "Add Recurring Subscription" : "Edit Recurring Subscription")</h2>
 
                 <div class="modal-form-grid">
                     <div class="modal-field modal-field--full">

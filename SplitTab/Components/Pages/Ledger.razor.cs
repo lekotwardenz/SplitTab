@@ -26,6 +26,7 @@ public partial class Ledger
     private bool LinkCopied { get; set; }
     private string? CopiedHandleKey { get; set; }
     private bool IsSaving { get; set; }
+    private string MemberUploadError { get; set; } = string.Empty;
 
     // Core Ledger Metadata
     private Guid CurrentLedgerDbId { get; set; }
@@ -121,7 +122,8 @@ public partial class Ledger
     private List<EditableHandleItem> MemberFormHandles { get; set; } = new();
     private MemberProfileItem? MemberPendingDeletion { get; set; }
 
-    // Edit One-Off Expense Form Fields
+    // Add/Edit One-Off Expense Form Fields
+    private bool IsAddingNewExpense { get; set; }
     private Guid EditingExpenseId { get; set; }
     private string EditExpenseDescription { get; set; } = string.Empty;
     private decimal EditExpenseTotalPaid { get; set; }
@@ -131,7 +133,8 @@ public partial class Ledger
     private string EditExpenseSplitMode { get; set; } = "Equal";
     private HashSet<string> EditExpenseParticipants { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
-    // Edit Subscription Form Fields
+    // Add/Edit Subscription Form Fields
+    private bool IsAddingNewSub { get; set; }
     private Guid EditingSubId { get; set; }
     private string EditSubServiceName { get; set; } = string.Empty;
     private decimal EditSubPerCycleAmount { get; set; }
@@ -343,6 +346,11 @@ public partial class Ledger
 
     protected override async Task OnParametersSetAsync()
     {
+        await LoadWorkspaceAsync();
+    }
+
+    private async Task LoadWorkspaceAsync()
+    {
         var workspace = await LedgerService.GetWorkspaceByCodeAsync(LedgerId);
         if (workspace is null)
         {
@@ -434,15 +442,18 @@ public partial class Ledger
     {
         try
         {
-            await JS.InvokeVoidAsync("splitTabLedger.copyText", Navigation.Uri);
-            LinkCopied = true;
-            StateHasChanged();
-            await Task.Delay(2000);
-            LinkCopied = false;
+            var copied = await JS.InvokeAsync<bool>("splitTabLedger.copyText", Navigation.Uri);
+            if (copied)
+            {
+                LinkCopied = true;
+                StateHasChanged();
+                await Task.Delay(2000);
+                LinkCopied = false;
+            }
         }
         catch (JSException)
         {
-            LinkCopied = true;
+            LinkCopied = false;
         }
     }
 
@@ -450,18 +461,21 @@ public partial class Ledger
     {
         try
         {
-            await JS.InvokeVoidAsync("splitTabLedger.copyText", value);
-            CopiedHandleKey = key;
-            StateHasChanged();
-            await Task.Delay(1800);
-            if (CopiedHandleKey == key)
+            var copied = await JS.InvokeAsync<bool>("splitTabLedger.copyText", value);
+            if (copied)
             {
-                CopiedHandleKey = null;
+                CopiedHandleKey = key;
+                StateHasChanged();
+                await Task.Delay(1800);
+                if (CopiedHandleKey == key)
+                {
+                    CopiedHandleKey = null;
+                }
             }
         }
         catch (JSException)
         {
-            CopiedHandleKey = key;
+            CopiedHandleKey = null;
         }
     }
 
@@ -525,8 +539,20 @@ public partial class Ledger
         var file = e.File;
         if (file is null || CurrentLedgerDbId == Guid.Empty) return;
 
-        var publicUrl = await LedgerService.UploadMemberAvatarAsync(CurrentLedgerDbId, profile.Id, file);
-        profile.AvatarDataUrl = publicUrl;
+        MemberUploadError = string.Empty;
+        try
+        {
+            var publicUrl = await LedgerService.UploadMemberAvatarAsync(CurrentLedgerDbId, profile.Id, file);
+            profile.AvatarDataUrl = publicUrl;
+        }
+        catch (Exception ex)
+        {
+            MemberUploadError = $"Failed to upload photo for {profile.Name}: {ex.Message}";
+        }
+        finally
+        {
+            await InvokeAsync(StateHasChanged);
+        }
     }
 
     private void OpenAddMemberModal()
@@ -842,10 +868,26 @@ public partial class Ledger
         }
     }
 
-    // Edit One-Off Expense Modal
+    // Add/Edit One-Off Expense Modal
+    private void OpenAddExpenseModal()
+    {
+        ModalError = string.Empty;
+        IsAddingNewExpense = true;
+        EditingExpenseId = Guid.Empty;
+        EditExpenseDescription = string.Empty;
+        EditExpenseTotalPaid = 0m;
+        EditExpensePaidBy = Members.FirstOrDefault() ?? string.Empty;
+        EditExpenseDate = DateOnly.FromDateTime(DateTime.Today);
+        EditExpenseNote = string.Empty;
+        EditExpenseSplitMode = "Equal";
+        EditExpenseParticipants = new HashSet<string>(Members, StringComparer.OrdinalIgnoreCase);
+        IsEditExpenseModalOpen = true;
+    }
+
     private void OpenEditExpenseModal(OneOffExpenseItem item)
     {
         ModalError = string.Empty;
+        IsAddingNewExpense = false;
         EditingExpenseId = item.Id;
         EditExpenseDescription = item.Description;
         EditExpenseTotalPaid = item.TotalPaid;
@@ -920,7 +962,7 @@ public partial class Ledger
         {
             var record = new OneOffExpenseRecord
             {
-                Id = EditingExpenseId,
+                Id = IsAddingNewExpense ? Guid.NewGuid() : EditingExpenseId,
                 LedgerId = CurrentLedgerDbId,
                 PaidByMemberId = paidById.Value,
                 Description = EditExpenseDescription.Trim(),
@@ -931,18 +973,26 @@ public partial class Ledger
                 ParticipantMemberIds = participantIds
             };
 
-            await LedgerService.UpdateExpenseAsync(record);
-
-            var target = Expenses.FirstOrDefault(e => e.Id == EditingExpenseId);
-            if (target is not null)
+            if (IsAddingNewExpense)
             {
-                target.Description = record.Description;
-                target.TotalPaid = record.TotalPaid;
-                target.PaidBy = EditExpensePaidBy;
-                target.Date = record.ExpenseDate;
-                target.Note = record.Note;
-                target.SplitMode = record.SplitMode;
-                target.Participants = participantNames;
+                await LedgerService.AddExpenseAsync(record);
+                await LoadWorkspaceAsync();
+            }
+            else
+            {
+                await LedgerService.UpdateExpenseAsync(record);
+
+                var target = Expenses.FirstOrDefault(e => e.Id == EditingExpenseId);
+                if (target is not null)
+                {
+                    target.Description = record.Description;
+                    target.TotalPaid = record.TotalPaid;
+                    target.PaidBy = EditExpensePaidBy;
+                    target.Date = record.ExpenseDate;
+                    target.Note = record.Note;
+                    target.SplitMode = record.SplitMode;
+                    target.Participants = participantNames;
+                }
             }
 
             CloseModals();
@@ -972,10 +1022,25 @@ public partial class Ledger
         }
     }
 
-    // Edit Recurring Subscription Modal
+    // Add/Edit Recurring Subscription Modal
+    private void OpenAddSubscriptionModal()
+    {
+        ModalError = string.Empty;
+        IsAddingNewSub = true;
+        EditingSubId = Guid.Empty;
+        EditSubServiceName = string.Empty;
+        EditSubPerCycleAmount = 0m;
+        EditSubPaidBy = Members.FirstOrDefault() ?? string.Empty;
+        EditSubCadence = "Month";
+        EditSubDateStarted = DateOnly.FromDateTime(DateTime.Today);
+        EditSubParticipants = new HashSet<string>(Members, StringComparer.OrdinalIgnoreCase);
+        IsEditSubscriptionModalOpen = true;
+    }
+
     private void OpenEditSubscriptionModal(RecurringSubscriptionItem sub)
     {
         ModalError = string.Empty;
+        IsAddingNewSub = false;
         EditingSubId = sub.Id;
         EditSubServiceName = sub.ServiceName;
         EditSubPerCycleAmount = sub.PerCycleAmount;
@@ -1045,11 +1110,15 @@ public partial class Ledger
             .Select(id => id!.Value)
             .ToList();
 
-        var target = Subscriptions.FirstOrDefault(s => s.Id == EditingSubId);
-        if (target is null)
+        RecurringSubscriptionItem? target = null;
+        if (!IsAddingNewSub)
         {
-            CloseModals();
-            return;
+            target = Subscriptions.FirstOrDefault(s => s.Id == EditingSubId);
+            if (target is null)
+            {
+                CloseModals();
+                return;
+            }
         }
 
         IsSaving = true;
@@ -1057,26 +1126,34 @@ public partial class Ledger
         {
             var record = new RecurringSubscriptionRecord
             {
-                Id = EditingSubId,
+                Id = IsAddingNewSub ? Guid.NewGuid() : EditingSubId,
                 LedgerId = CurrentLedgerDbId,
                 PaidByMemberId = paidById.Value,
                 ServiceName = EditSubServiceName.Trim(),
                 PerCycleAmount = Math.Round(EditSubPerCycleAmount, 2),
                 BillingCadence = EditSubCadence,
                 DateStarted = EditSubDateStarted,
-                CyclesElapsed = target.CyclesElapsed,
-                IsPaused = target.IsPaused,
+                CyclesElapsed = target?.CyclesElapsed ?? 1,
+                IsPaused = target?.IsPaused ?? false,
                 ParticipantMemberIds = participantIds
             };
 
-            await LedgerService.UpdateSubscriptionAsync(record);
+            if (IsAddingNewSub)
+            {
+                await LedgerService.AddSubscriptionAsync(record);
+                await LoadWorkspaceAsync();
+            }
+            else if (target is not null)
+            {
+                await LedgerService.UpdateSubscriptionAsync(record);
 
-            target.ServiceName = record.ServiceName;
-            target.PerCycleAmount = record.PerCycleAmount;
-            target.PaidBy = EditSubPaidBy;
-            target.BillingCadence = record.BillingCadence;
-            target.DateStarted = record.DateStarted;
-            target.Participants = participantNames;
+                target.ServiceName = record.ServiceName;
+                target.PerCycleAmount = record.PerCycleAmount;
+                target.PaidBy = EditSubPaidBy;
+                target.BillingCadence = record.BillingCadence;
+                target.DateStarted = record.DateStarted;
+                target.Participants = participantNames;
+            }
 
             CloseModals();
         }
