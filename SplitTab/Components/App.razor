@@ -22,6 +22,7 @@
     <ReconnectModal />
     <script src="@Assets["_framework/blazor.web.js"]"></script>
     <script src="https://unpkg.com/media-shader@latest/media-shader.js"></script>
+    <script src="js/ledger.js"></script>
     <script>
         window.splitTabCarousel = {
             scroll: function (trackId, direction) {
@@ -42,35 +43,6 @@
                 const tolerance = 4;
                 prevBtn.disabled = track.scrollLeft <= tolerance;
                 nextBtn.disabled = track.scrollLeft + track.clientWidth >= track.scrollWidth - tolerance;
-            }
-        };
-
-        window.splitTabLedger = {
-            copyText: async function (text) {
-                if (!text) return false;
-                try {
-                    if (navigator.clipboard && window.isSecureContext) {
-                        await navigator.clipboard.writeText(text);
-                        return true;
-                    }
-                } catch (err) {
-                    // Fallback below
-                }
-
-                const textArea = document.createElement("textarea");
-                textArea.value = text;
-                textArea.style.position = "fixed";
-                textArea.style.opacity = "0";
-                document.body.appendChild(textArea);
-                textArea.focus();
-                textArea.select();
-                try {
-                    return document.execCommand("copy");
-                } catch (err) {
-                    return false;
-                } finally {
-                    document.body.removeChild(textArea);
-                }
             }
         };
     </script>

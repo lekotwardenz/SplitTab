@@ -109,13 +109,19 @@ public partial class Ledger
     private bool IsMemberFormModalOpen { get; set; }
     private bool IsDeleteMemberModalOpen { get; set; }
     private bool IsDeleteLedgerModalOpen { get; set; }
+    private bool IsReceiptModalOpen { get; set; }
     private bool IsAnyModalOpen =>
         IsEditExpenseModalOpen ||
         IsEditSubscriptionModalOpen ||
         IsRecordPaymentModalOpen ||
         IsMemberFormModalOpen ||
         IsDeleteMemberModalOpen ||
-        IsDeleteLedgerModalOpen;
+        IsDeleteLedgerModalOpen ||
+        IsReceiptModalOpen;
+    private string ReceiptExportFormat { get; set; } = "PNG";
+    private bool ReceiptCopied { get; set; }
+    private bool IsDownloadingReceipt { get; set; }
+    private DateTime ReceiptGeneratedAt { get; set; } = DateTime.Now;
     private string ModalError { get; set; } = string.Empty;
 
     // Member Add/Edit & Delete Modal State
@@ -231,6 +237,8 @@ public partial class Ledger
         Subscriptions.Sum(s => s.PerCycleAmount * Math.Max(1, s.CyclesElapsed));
 
     private decimal TotalGroupSpend => TotalOneOffBills + TotalAccruedSubscriptions;
+
+    private decimal TotalSettledPayments => RecordedPayments.Sum(p => p.Amount);
 
     private List<MemberBalanceRow> ComputedMemberBalances
     {
@@ -1387,6 +1395,175 @@ public partial class Ledger
         }
     }
 
+    private void OpenReceiptModal()
+    {
+        ModalError = string.Empty;
+        ReceiptCopied = false;
+        ReceiptGeneratedAt = DateTime.Now;
+        IsReceiptModalOpen = true;
+    }
+
+    private void SetReceiptFormat(string format)
+    {
+        ReceiptExportFormat = format;
+    }
+
+    private string GetSanitizedReceiptBaseFilename()
+    {
+        var raw = string.IsNullOrWhiteSpace(LedgerTitle) ? "splittab" : LedgerTitle.Trim().ToLowerInvariant();
+        var chars = raw.Select(c => char.IsLetterOrDigit(c) ? c : '-').ToArray();
+        var collapsed = string.Join("-", new string(chars).Split('-', StringSplitOptions.RemoveEmptyEntries));
+        return string.IsNullOrWhiteSpace(collapsed) ? "splittab-receipt" : $"{collapsed}-receipt";
+    }
+
+    private string BuildReceiptPlainText()
+    {
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine("SPLITTAB RECEIPT");
+        sb.AppendLine(LedgerTitle);
+        sb.AppendLine($"Currency: {CurrencyCode} ({CurrencySymbol})");
+        sb.AppendLine($"Generated: {ReceiptGeneratedAt:MMM dd, yyyy hh:mm tt}");
+        sb.AppendLine(new string('-', 42));
+        sb.AppendLine($"Total Group Spend: {FormatAmount(TotalGroupSpend)}");
+        sb.AppendLine($"One-Off Bills: {FormatAmount(TotalOneOffBills)}");
+        sb.AppendLine($"Accrued Subscriptions: {FormatAmount(TotalAccruedSubscriptions)}");
+        sb.AppendLine($"Settled Payments: {FormatAmount(TotalSettledPayments)}");
+        sb.AppendLine();
+
+        sb.AppendLine("ONE-OFF EXPENSES:");
+        if (Expenses.Count == 0)
+        {
+            sb.AppendLine("  (None)");
+        }
+        else
+        {
+            foreach (var exp in Expenses)
+            {
+                sb.AppendLine($"  - {exp.Description} | Paid by {exp.PaidBy} | {exp.SplitMode} | {FormatAmount(exp.TotalPaid)}");
+            }
+        }
+        sb.AppendLine();
+
+        sb.AppendLine("RECURRING SUBSCRIPTIONS:");
+        if (Subscriptions.Count == 0)
+        {
+            sb.AppendLine("  (None)");
+        }
+        else
+        {
+            foreach (var sub in Subscriptions)
+            {
+                var accrued = sub.PerCycleAmount * Math.Max(1, sub.CyclesElapsed);
+                sb.AppendLine($"  - {sub.ServiceName} | {sub.BillingCadence} ({sub.CyclesElapsed} cycle(s)) | Paid by {sub.PaidBy} | {FormatAmount(accrued)}");
+            }
+        }
+        sb.AppendLine();
+
+        sb.AppendLine("MEMBER NET BALANCES:");
+        foreach (var row in ComputedMemberBalances)
+        {
+            sb.AppendLine($"  - {row.Member}: Paid {FormatAmount(row.Paid)}, Share {FormatAmount(row.Share)}, Net {FormatSignedAmount(row.Net)}");
+        }
+        sb.AppendLine();
+
+        sb.AppendLine("SUGGESTED TRANSFERS:");
+        if (SuggestedTransfers.Count == 0)
+        {
+            sb.AppendLine("  All settled up!");
+        }
+        else
+        {
+            foreach (var t in SuggestedTransfers)
+            {
+                sb.AppendLine($"  - {t.FromMember} -> {t.ToMember}: {FormatAmount(t.Amount)}");
+            }
+        }
+
+        return sb.ToString();
+    }
+
+    private async Task CopyReceiptTextAsync()
+    {
+        try
+        {
+            var copied = await JS.InvokeAsync<bool>("splitTabLedger.copyText", BuildReceiptPlainText());
+            if (copied)
+            {
+                ReceiptCopied = true;
+                StateHasChanged();
+                await Task.Delay(2000);
+                ReceiptCopied = false;
+            }
+        }
+        catch (JSException)
+        {
+            ModalError = "Unable to copy receipt text to clipboard.";
+        }
+    }
+
+    private async Task DownloadReceiptAsync()
+    {
+        if (IsDownloadingReceipt) return;
+        IsDownloadingReceipt = true;
+        ModalError = string.Empty;
+        try
+        {
+            var payload = new
+            {
+                title = LedgerTitle,
+                currency = $"{CurrencyCode} ({CurrencySymbol})",
+                generatedAt = ReceiptGeneratedAt.ToString("MMM dd, yyyy hh:mm tt"),
+                totalGroupSpend = FormatAmount(TotalGroupSpend),
+                totalOneOffBills = FormatAmount(TotalOneOffBills),
+                totalAccruedSubscriptions = FormatAmount(TotalAccruedSubscriptions),
+                totalSettledPayments = FormatAmount(TotalSettledPayments),
+                expenses = Expenses.Select(e => new
+                {
+                    description = e.Description,
+                    paidBy = e.PaidBy,
+                    splitMode = e.SplitMode,
+                    amount = FormatAmount(e.TotalPaid)
+                }).ToList(),
+                subscriptions = Subscriptions.Select(s => new
+                {
+                    serviceName = s.ServiceName,
+                    cadence = s.BillingCadence,
+                    cyclesElapsed = Math.Max(1, s.CyclesElapsed),
+                    paidBy = s.PaidBy,
+                    accruedAmount = FormatAmount(s.PerCycleAmount * Math.Max(1, s.CyclesElapsed))
+                }).ToList(),
+                balances = ComputedMemberBalances.Select(b => new
+                {
+                    member = b.Member,
+                    paid = FormatAmount(b.Paid),
+                    share = FormatAmount(b.Share),
+                    net = FormatSignedAmount(b.Net)
+                }).ToList(),
+                transfers = SuggestedTransfers.Select(t => new
+                {
+                    fromMember = t.FromMember,
+                    toMember = t.ToMember,
+                    amount = FormatAmount(t.Amount)
+                }).ToList()
+            };
+
+            var filename = GetSanitizedReceiptBaseFilename();
+            var fn = string.Equals(ReceiptExportFormat, "PDF", StringComparison.OrdinalIgnoreCase)
+                ? "splitTabLedger.downloadReceiptPdf"
+                : "splitTabLedger.downloadReceiptPng";
+
+            await JS.InvokeVoidAsync(fn, payload, filename);
+        }
+        catch (JSException ex)
+        {
+            ModalError = $"Unable to export receipt: {ex.Message}";
+        }
+        finally
+        {
+            IsDownloadingReceipt = false;
+        }
+    }
+
     private void CloseModals()
     {
         IsEditExpenseModalOpen = false;
@@ -1395,6 +1572,8 @@ public partial class Ledger
         IsMemberFormModalOpen = false;
         IsDeleteMemberModalOpen = false;
         IsDeleteLedgerModalOpen = false;
+        IsReceiptModalOpen = false;
+        ReceiptCopied = false;
         MemberPendingDeletion = null;
         ModalError = string.Empty;
     }

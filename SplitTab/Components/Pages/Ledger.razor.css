@@ -1659,3 +1659,220 @@
     background-color: rgba(239, 68, 68, 0.12);
     color: var(--danger-accent);
 }
+
+/* =========================================
+   13. RECEIPT PREVIEW MODAL
+   ========================================= */
+.modal-card--receipt {
+    width: min(640px, 94vw);
+    max-height: 88vh;
+    display: flex;
+    flex-direction: column;
+}
+
+.receipt-header-block {
+    margin-bottom: 14px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+.receipt-eyebrow {
+    display: inline-block;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: #6C5CE7;
+    margin-bottom: 4px;
+}
+
+.receipt-title {
+    margin-bottom: 4px;
+}
+
+.receipt-meta-line {
+    margin: 0;
+    font-size: 12px;
+    color: #5E5E5E;
+}
+
+.receipt-preview-body {
+    overflow-y: auto;
+    padding-right: 4px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.receipt-summary-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.receipt-summary-box {
+    background-color: #F7F7FA;
+    border: 1px solid #E8E8EE;
+    border-radius: 8px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.receipt-summary-label {
+    font-size: 11px;
+    font-weight: 600;
+    color: #666666;
+}
+
+.receipt-summary-val {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 14px;
+    font-weight: 700;
+    color: #1A1A1A;
+}
+
+.receipt-summary-val--gold {
+    color: #B96D24;
+}
+
+.receipt-summary-val--green {
+    color: #047857;
+}
+
+.receipt-section {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.receipt-section-title {
+    margin: 0;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #4A4A4A;
+    padding-bottom: 4px;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+.receipt-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.receipt-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.receipt-row-main {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #1A1A1A;
+}
+
+.receipt-row-sub {
+    font-size: 11px;
+    color: #6E6E6E;
+}
+
+.receipt-row-amount {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: #1A1A1A;
+    flex-shrink: 0;
+}
+
+.receipt-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+}
+
+.receipt-table th {
+    text-align: left;
+    font-size: 11px;
+    font-weight: 600;
+    color: #6E6E6E;
+    padding: 4px 0 6px;
+}
+
+.receipt-table th:not(:first-child),
+.receipt-table td:not(:first-child) {
+    text-align: right;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.receipt-table td {
+    padding: 5px 0;
+    border-top: 1px solid rgba(0, 0, 0, 0.06);
+    color: #1A1A1A;
+}
+
+.receipt-empty {
+    margin: 0;
+    font-size: 12px;
+    color: #7A7A7A;
+}
+
+.receipt-settled-msg {
+    margin: 0;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #047857;
+}
+
+.receipt-footer {
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid rgba(0, 0, 0, 0.08);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.receipt-format-toggle {
+    display: inline-flex;
+    background-color: #EFEFF4;
+    border-radius: 8px;
+    padding: 3px;
+    gap: 2px;
+}
+
+.receipt-format-btn {
+    border: none;
+    background: transparent;
+    color: #555555;
+    font-size: 11.5px;
+    font-weight: 700;
+    padding: 6px 12px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.receipt-format-btn--active {
+    background-color: #6C5CE7;
+    color: #FFFFFF;
+}
+
+.receipt-footer-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.receipt-download-btn {
+    width: auto;
+    padding-inline: 18px;
+}

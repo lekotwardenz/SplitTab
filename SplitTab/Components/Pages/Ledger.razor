@@ -742,9 +742,9 @@
     <!-- Floating Circular Receipt Button (Constant Across Ledger, Members, History) -->
     <button type="button"
             class="fab-receipt-btn"
-            aria-label="Add Expense"
-            title="Add Expense"
-            @onclick="OpenAddExpenseModal">
+            aria-label="Receipt Preview"
+            title="Receipt Preview"
+            @onclick="OpenReceiptModal">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <path d="M6 3.5H18V20.5L15 18.7L12 20.5L9 18.7L6 20.5V3.5Z" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" />
             <path d="M9 8.5H15M9 12.5H13" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" />
@@ -1229,6 +1229,183 @@
                     <button type="button" class="modal-danger-btn" disabled="@IsSaving" @onclick="ConfirmDeleteLedger">
                         @(IsSaving ? "Deleting..." : "Delete Ledger")
                     </button>
+                </div>
+            </div>
+        </div>
+    }
+
+    <!-- Modal 7: Receipt Preview & Export -->
+    @if (IsReceiptModalOpen)
+    {
+        <div class="modal-backdrop" @onclick="CloseModals" @onkeydown="HandleModalKeyDown">
+            <div class="modal-card modal-card--single modal-card--receipt"
+                 role="dialog"
+                 aria-modal="true"
+                 aria-labelledby="receiptPreviewTitle"
+                 @onclick:stopPropagation="true">
+                <button type="button" class="modal-close" aria-label="Close modal" @onclick="CloseModals">
+                    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                        <circle cx="10" cy="10" r="8.6" stroke="#ADACAC" stroke-width="1.8" />
+                        <path d="M7.2 7.2L12.8 12.8M12.8 7.2L7.2 12.8" stroke="#ADACAC" stroke-width="1.8" stroke-linecap="round" />
+                    </svg>
+                </button>
+
+                <div class="receipt-header-block">
+                    <span class="receipt-eyebrow">SplitTab Receipt</span>
+                    <h2 id="receiptPreviewTitle" class="modal-title receipt-title">@LedgerTitle</h2>
+                    <p class="receipt-meta-line">
+                        Currency: <strong>@CurrencyCode (@CurrencySymbol)</strong> &bull; Generated: @ReceiptGeneratedAt.ToString("MMM dd, yyyy hh:mm tt")
+                    </p>
+                </div>
+
+                <div class="receipt-preview-body">
+                    <!-- Summary Totals -->
+                    <div class="receipt-summary-grid">
+                        <div class="receipt-summary-box">
+                            <span class="receipt-summary-label">Total Group Spend</span>
+                            <span class="receipt-summary-val receipt-summary-val--gold">@FormatAmount(TotalGroupSpend)</span>
+                        </div>
+                        <div class="receipt-summary-box">
+                            <span class="receipt-summary-label">One-Off Bills</span>
+                            <span class="receipt-summary-val">@FormatAmount(TotalOneOffBills)</span>
+                        </div>
+                        <div class="receipt-summary-box">
+                            <span class="receipt-summary-label">Accrued Subscriptions</span>
+                            <span class="receipt-summary-val">@FormatAmount(TotalAccruedSubscriptions)</span>
+                        </div>
+                        <div class="receipt-summary-box">
+                            <span class="receipt-summary-label">Settled Payments</span>
+                            <span class="receipt-summary-val receipt-summary-val--green">@FormatAmount(TotalSettledPayments)</span>
+                        </div>
+                    </div>
+
+                    <!-- One-Off Expenses -->
+                    <div class="receipt-section">
+                        <h3 class="receipt-section-title">One-Off Expenses</h3>
+                        @if (Expenses.Count == 0)
+                        {
+                            <p class="receipt-empty">No one-off expenses recorded.</p>
+                        }
+                        else
+                        {
+                            <div class="receipt-rows">
+                                @foreach (var exp in Expenses)
+                                {
+                                    <div class="receipt-row">
+                                        <div>
+                                            <div class="receipt-row-main">@exp.Description</div>
+                                            <div class="receipt-row-sub">Paid by @exp.PaidBy &bull; @exp.SplitMode</div>
+                                        </div>
+                                        <span class="receipt-row-amount">@FormatAmount(exp.TotalPaid)</span>
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </div>
+
+                    <!-- Recurring Subscriptions -->
+                    <div class="receipt-section">
+                        <h3 class="receipt-section-title">Recurring Subscriptions</h3>
+                        @if (Subscriptions.Count == 0)
+                        {
+                            <p class="receipt-empty">No recurring subscriptions recorded.</p>
+                        }
+                        else
+                        {
+                            <div class="receipt-rows">
+                                @foreach (var sub in Subscriptions)
+                                {
+                                    var accrued = sub.PerCycleAmount * Math.Max(1, sub.CyclesElapsed);
+                                    <div class="receipt-row">
+                                        <div>
+                                            <div class="receipt-row-main">@sub.ServiceName</div>
+                                            <div class="receipt-row-sub">@sub.BillingCadence &bull; @Math.Max(1, sub.CyclesElapsed) cycle(s) &bull; Paid by @sub.PaidBy</div>
+                                        </div>
+                                        <span class="receipt-row-amount">@FormatAmount(accrued)</span>
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </div>
+
+                    <!-- Member Net Balances -->
+                    <div class="receipt-section">
+                        <h3 class="receipt-section-title">Member Net Balances</h3>
+                        <table class="receipt-table">
+                            <thead>
+                                <tr>
+                                    <th>Member</th>
+                                    <th>Paid</th>
+                                    <th>Share</th>
+                                    <th>Net</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var row in ComputedMemberBalances)
+                                {
+                                    <tr>
+                                        <td>@row.Member</td>
+                                        <td>@FormatAmount(row.Paid)</td>
+                                        <td>@FormatAmount(row.Share)</td>
+                                        <td class="@GetNetClass(row.Net)">@FormatSignedAmount(row.Net)</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <!-- Suggested Transfers -->
+                    <div class="receipt-section">
+                        <h3 class="receipt-section-title">Suggested Transfers</h3>
+                        @if (SuggestedTransfers.Count == 0)
+                        {
+                            <p class="receipt-settled-msg">All settled up!</p>
+                        }
+                        else
+                        {
+                            <div class="receipt-rows">
+                                @foreach (var t in SuggestedTransfers)
+                                {
+                                    <div class="receipt-row">
+                                        <span class="receipt-row-main">@t.FromMember &rarr; @t.ToMember</span>
+                                        <span class="receipt-row-amount">@FormatAmount(t.Amount)</span>
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </div>
+                </div>
+
+                @if (!string.IsNullOrWhiteSpace(ModalError))
+                {
+                    <p class="modal-error" role="alert">@ModalError</p>
+                }
+
+                <div class="receipt-footer">
+                    <div class="receipt-format-toggle" role="group" aria-label="Export format">
+                        <button type="button"
+                                class="receipt-format-btn @(ReceiptExportFormat == "PNG" ? "receipt-format-btn--active" : string.Empty)"
+                                @onclick='() => SetReceiptFormat("PNG")'>
+                            PNG
+                        </button>
+                        <button type="button"
+                                class="receipt-format-btn @(ReceiptExportFormat == "PDF" ? "receipt-format-btn--active" : string.Empty)"
+                                @onclick='() => SetReceiptFormat("PDF")'>
+                            PDF
+                        </button>
+                    </div>
+
+                    <div class="receipt-footer-actions">
+                        <button type="button" class="modal-cancel-btn" @onclick="CopyReceiptTextAsync">
+                            @(ReceiptCopied ? "Copied!" : "Copy Receipt Text")
+                        </button>
+                        <button type="button" class="modal-cancel-btn" @onclick="CloseModals">
+                            Close
+                        </button>
+                        <button type="button" class="modal-submit-btn receipt-download-btn" disabled="@IsDownloadingReceipt" @onclick="DownloadReceiptAsync">
+                            @(IsDownloadingReceipt ? "Exporting..." : $"Download {ReceiptExportFormat}")
+                        </button>
+                    </div>
                 </div>
             </div>
         </div>
