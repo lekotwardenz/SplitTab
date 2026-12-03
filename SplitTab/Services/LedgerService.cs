@@ -308,32 +308,85 @@ public class LedgerService
 
     public async Task DeleteMemberAsync(Guid ledgerId, Guid memberId)
     {
+        if (ledgerId == Guid.Empty)
+        {
+            throw new InvalidOperationException("Invalid ledger ID.");
+        }
+
+        if (memberId == Guid.Empty)
+        {
+            throw new InvalidOperationException("Invalid member ID.");
+        }
+
         await EnsureInitializedAsync();
 
-        // Remove member from participant arrays on existing expenses and subscriptions
-        var expensesResp = await _supabase
+        var expensesTask = _supabase
             .From<OneOffExpenseRecord>()
             .Filter("ledger_id", Constants.Operator.Equals, ledgerId.ToString())
             .Get();
 
-        foreach (var exp in expensesResp.Models)
+        var subsTask = _supabase
+            .From<RecurringSubscriptionRecord>()
+            .Filter("ledger_id", Constants.Operator.Equals, ledgerId.ToString())
+            .Get();
+
+        var paymentsTask = _supabase
+            .From<RecordedPaymentRecord>()
+            .Filter("ledger_id", Constants.Operator.Equals, ledgerId.ToString())
+            .Get();
+
+        await Task.WhenAll(expensesTask, subsTask, paymentsTask);
+
+        var expenses = expensesTask.Result.Models
+            .Where(e => e.LedgerId == ledgerId)
+            .ToList();
+        var subs = subsTask.Result.Models
+            .Where(s => s.LedgerId == ledgerId)
+            .ToList();
+        var payments = paymentsTask.Result.Models
+            .Where(p => p.LedgerId == ledgerId)
+            .ToList();
+
+        var isExpensePayer = expenses.Any(e => e.PaidByMemberId == memberId);
+        var isSubPayer = subs.Any(s => s.PaidByMemberId == memberId);
+
+        if (isExpensePayer || isSubPayer)
         {
-            if (exp.ParticipantMemberIds.Remove(memberId))
+            throw new InvalidOperationException(
+                "Cannot remove this member because they are listed as the payer on existing expenses or subscriptions. Reassign or delete those records first.");
+        }
+
+        // Delete any settlement history rows involving this member in the current ledger
+        var memberPaymentIds = payments
+            .Where(p => p.FromMemberId == memberId || p.ToMemberId == memberId)
+            .Select(p => p.Id.ToString())
+            .ToList();
+
+        if (memberPaymentIds.Count > 0)
+        {
+            await _supabase
+                .From<RecordedPaymentRecord>()
+                .Filter("id", Constants.Operator.In, memberPaymentIds)
+                .Delete();
+        }
+
+        // Remove member from participant arrays and custom shares on existing expenses and subscriptions
+        foreach (var exp in expenses)
+        {
+            var removedId = exp.ParticipantMemberIds.Remove(memberId);
+            var removedShare = exp.ParticipantShares.Remove(memberId);
+            if (removedId || removedShare)
             {
                 await _supabase
                     .From<OneOffExpenseRecord>()
                     .Filter("id", Constants.Operator.Equals, exp.Id.ToString())
                     .Set(e => e.ParticipantMemberIds, exp.ParticipantMemberIds)
+                    .Set(e => e.ParticipantShares, exp.ParticipantShares)
                     .Update();
             }
         }
 
-        var subsResp = await _supabase
-            .From<RecurringSubscriptionRecord>()
-            .Filter("ledger_id", Constants.Operator.Equals, ledgerId.ToString())
-            .Get();
-
-        foreach (var sub in subsResp.Models)
+        foreach (var sub in subs)
         {
             if (sub.ParticipantMemberIds.Remove(memberId))
             {

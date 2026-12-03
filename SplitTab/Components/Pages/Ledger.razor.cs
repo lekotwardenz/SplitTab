@@ -814,31 +814,38 @@ public partial class Ledger
             return;
         }
 
+        if (MemberPendingDeletion.Id == Guid.Empty)
+        {
+            ModalError = "Unable to identify this member. Refresh the page and try again.";
+            return;
+        }
+
+        var targetName = MemberPendingDeletion.Name;
+        var hasExpenseOrSubPaid = !string.IsNullOrWhiteSpace(targetName) && (
+            Expenses.Any(e => string.Equals(e.PaidBy, targetName, StringComparison.OrdinalIgnoreCase)) ||
+            Subscriptions.Any(s => string.Equals(s.PaidBy, targetName, StringComparison.OrdinalIgnoreCase)));
+
+        if (hasExpenseOrSubPaid)
+        {
+            ModalError = $"Cannot remove {targetName} because they are listed as the payer on existing expenses or subscriptions. Reassign or delete those records first.";
+            return;
+        }
+
         IsSaving = true;
         try
         {
             await LedgerService.DeleteMemberAsync(CurrentLedgerDbId, MemberPendingDeletion.Id);
-
-            var targetName = MemberPendingDeletion.Name;
-            Members.RemoveAll(m => string.Equals(m, targetName, StringComparison.OrdinalIgnoreCase));
-            MemberProfiles.RemoveAll(p => p.Id == MemberPendingDeletion.Id);
-            MemberHandles.Remove(targetName);
-
-            foreach (var exp in Expenses)
-            {
-                exp.Participants.RemoveAll(p => string.Equals(p, targetName, StringComparison.OrdinalIgnoreCase));
-            }
-
-            foreach (var sub in Subscriptions)
-            {
-                sub.Participants.RemoveAll(p => string.Equals(p, targetName, StringComparison.OrdinalIgnoreCase));
-            }
-
+            await LoadWorkspaceAsync();
             CloseModals();
         }
-        catch (Exception)
+        catch (InvalidOperationException ex)
         {
-            ModalError = "Unable to remove member. Please try again.";
+            ModalError = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"[SplitTab] ConfirmDeleteMember failed: {ex}");
+            ModalError = $"Unable to remove member: {FormatExceptionMessage(ex)}";
         }
         finally
         {

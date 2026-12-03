@@ -517,15 +517,16 @@
                     <div class="members-grid">
                         @foreach (var profile in FilteredMemberProfiles)
                         {
-                            var handles = GetMemberHandles(profile.Name);
-                            <article class="member-card">
+                            var currentProfile = profile;
+                            var handles = GetMemberHandles(currentProfile.Name);
+                            <article class="member-card" @key="currentProfile.Id">
                                 <!-- Top-Right Action Icons (Edit & Delete) -->
                                 <div class="member-card-actions">
                                     <button type="button"
                                             class="member-card-icon-btn"
-                                            aria-label="Edit @profile.Name"
+                                            aria-label="Edit @currentProfile.Name"
                                             title="Edit member"
-                                            @onclick="() => OpenEditMemberModal(profile)">
+                                            @onclick="() => OpenEditMemberModal(currentProfile)">
                                         <svg width="14" height="14" viewBox="0 0 20 20" fill="none" aria-hidden="true">
                                             <path d="M13.5 3.5L16.5 6.5L6.5 16.5H3.5V13.5L13.5 3.5Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
                                         </svg>
@@ -533,9 +534,9 @@
 
                                     <button type="button"
                                             class="member-card-icon-btn member-card-icon-btn--delete"
-                                            aria-label="Remove @profile.Name"
+                                            aria-label="Remove @currentProfile.Name"
                                             title="Remove member"
-                                            @onclick="() => OpenDeleteMemberModal(profile)">
+                                            @onclick="() => OpenDeleteMemberModal(currentProfile)">
                                         <svg width="14" height="14" viewBox="0 0 20 20" fill="none" aria-hidden="true">
                                             <path d="M3.5 5.5H16.5M8 5.5V3.5H12V5.5M6 5.5V16.5H14V5.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
                                         </svg>
@@ -543,10 +544,10 @@
                                 </div>
 
                                 <!-- Circular Avatar with Hover Upload Trigger -->
-                                <label class="member-avatar-circle" title="Click to upload profile photo for @profile.Name">
+                                <label class="member-avatar-circle" title="Click to upload profile photo for @currentProfile.Name">
                                     <InputFile class="avatar-file-input"
                                                accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
-                                               OnChange="e => HandleAvatarUploadAsync(profile, e)" />
+                                               OnChange="e => HandleAvatarUploadAsync(currentProfile, e)" />
 
                                     @if (!string.IsNullOrWhiteSpace(profile.AvatarDataUrl))
                                     {
